@@ -308,23 +308,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
                     const SizedBox(height: 28),
 
-                    // Prénom
-                    TextFormField(
-                      controller: _firstNameController,
-                      textInputAction: TextInputAction.next,
-                      textCapitalization: TextCapitalization.words,
-                      autofillHints: const [
-                        AutofillHints.givenName,
-                      ],
-                      decoration: _inputDecoration(
-                        label: 'Prénom',
-                        icon: Icons.person_outline,
-                      ),
-                      validator: _validateFirstName,
-                    ),
-
-                    const SizedBox(height: 16),
-
                     // Nom
                     TextFormField(
                       controller: _lastNameController,
@@ -338,6 +321,23 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         icon: Icons.badge_outlined,
                       ),
                       validator: _validateLastName,
+                    ),
+
+                    const SizedBox(height: 16),
+
+                    // Prénom
+                    TextFormField(
+                      controller: _firstNameController,
+                      textInputAction: TextInputAction.next,
+                      textCapitalization: TextCapitalization.words,
+                      autofillHints: const [
+                        AutofillHints.givenName,
+                      ],
+                      decoration: _inputDecoration(
+                        label: 'Prénom',
+                        icon: Icons.person_outline,
+                      ),
+                      validator: _validateFirstName,
                     ),
 
                     const SizedBox(height: 16),
@@ -458,35 +458,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     ),
 
                     const SizedBox(height: 12),
-
-                    // // Information validation Admin
-                    // Container(
-                    //   padding: const EdgeInsets.all(14),
-                    //   decoration: BoxDecoration(
-                    //     color: colorScheme.secondaryContainer,
-                    //     borderRadius: BorderRadius.circular(14),
-                    //   ),
-                    //   child: Row(
-                    //     crossAxisAlignment: CrossAxisAlignment.start,
-                    //     children: [
-                    //       Icon(
-                    //         Icons.info_outline,
-                    //         color: colorScheme.onSecondaryContainer,
-                    //       ),
-                    //       const SizedBox(width: 12),
-                    //       Expanded(
-                    //         child: Text(
-                    //           'Après votre inscription, votre compte devra être '
-                    //           'validé par un administrateur avant de pouvoir '
-                    //           'vous connecter.',
-                    //           style: theme.textTheme.bodySmall?.copyWith(
-                    //             color: colorScheme.onSecondaryContainer,
-                    //           ),
-                    //         ),
-                    //       ),
-                    //     ],
-                    //   ),
-                    // ),
 
                     const SizedBox(height: 24),
 

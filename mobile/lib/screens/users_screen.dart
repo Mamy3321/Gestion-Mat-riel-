@@ -26,11 +26,8 @@ class _UsersScreenState extends State<UsersScreen> {
   }
 
   bool get _isAdmin {
-    final role = Api.user?['role']
-            ?.toString()
-            .trim()
-            .toLowerCase() ??
-        '';
+    final role =
+        Api.user?['role']?.toString().trim().toLowerCase() ?? '';
 
     return role == 'admin';
   }
@@ -51,8 +48,6 @@ class _UsersScreenState extends State<UsersScreen> {
   // ==========================================================
 
   Future<void> _loadUsers() async {
-    // Sécurité côté Flutter :
-    // un utilisateur non-admin ne fait même pas la requête.
     if (!_isAdmin) {
       if (mounted) {
         setState(() {
@@ -104,9 +99,6 @@ class _UsersScreenState extends State<UsersScreen> {
         _loading = false;
       });
 
-      // 403 : aucune alerte.
-      // Normalement impossible car les non-admins
-      // ne font même pas la requête.
       if (e.toString().contains('403')) {
         return;
       }
@@ -238,7 +230,6 @@ class _UsersScreenState extends State<UsersScreen> {
 
     final userId = int.tryParse(id.toString());
 
-    // L'admin ne peut pas supprimer son propre compte
     if (userId != null && userId == _currentUserId) {
       toast(
         context,
@@ -374,9 +365,7 @@ class _UsersScreenState extends State<UsersScreen> {
                           return null;
                         },
                       ),
-
                       const SizedBox(height: 14),
-
                       TextFormField(
                         controller: lastNameController,
                         textCapitalization:
@@ -396,9 +385,7 @@ class _UsersScreenState extends State<UsersScreen> {
                           return null;
                         },
                       ),
-
                       const SizedBox(height: 14),
-
                       TextFormField(
                         controller: emailController,
                         keyboardType:
@@ -428,9 +415,7 @@ class _UsersScreenState extends State<UsersScreen> {
                           return null;
                         },
                       ),
-
                       const SizedBox(height: 14),
-
                       DropdownButtonFormField<String>(
                         initialValue: role,
                         decoration: const InputDecoration(
@@ -530,15 +515,15 @@ class _UsersScreenState extends State<UsersScreen> {
                               true,
                             );
                           } catch (e) {
+                            if (!dialogContext.mounted) {
+                              return;
+                            }
+
                             setDialogState(() {
                               saving = false;
                             });
 
                             if (e.toString().contains('403')) {
-                              return;
-                            }
-
-                            if (!dialogContext.mounted) {
                               return;
                             }
 
@@ -578,6 +563,461 @@ class _UsersScreenState extends State<UsersScreen> {
       await _loadUsers();
     }
   }
+
+  // ==========================================================
+  // PERMISSIONS ÉQUIPE
+  // ==========================================================
+
+  Future<void> _manageTeamPermissions(
+    Map<String, dynamic> user,
+  ) async {
+    if (!_isAdmin) return;
+
+    final role =
+        user['role']?.toString().trim().toLowerCase() ?? '';
+
+    if (role != 'equipe') {
+      return;
+    }
+
+    final id = user['id'];
+
+    if (id == null) return;
+
+    bool loading = true;
+    bool saving = false;
+    bool requestStarted = false;
+
+    final selectedPermissions = <String>{
+      ..._defaultTeamPermissions,
+    };
+
+    final result = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            if (loading && !requestStarted) {
+              requestStarted = true;
+
+              _loadTeamPermissions(
+                id,
+                selectedPermissions,
+              ).then((_) {
+                if (!dialogContext.mounted) return;
+
+                setDialogState(() {
+                  loading = false;
+                });
+              }).catchError((_) {
+                if (!dialogContext.mounted) return;
+
+                setDialogState(() {
+                  loading = false;
+                });
+              });
+            }
+
+            return AlertDialog(
+              title: Row(
+                children: [
+                  Icon(
+                    Icons.admin_panel_settings_outlined,
+                    color: Theme.of(context)
+                        .colorScheme
+                        .primary,
+                  ),
+                  const SizedBox(width: 10),
+                  const Expanded(
+                    child: Text(
+                      'Sous-admin équipe',
+                    ),
+                  ),
+                ],
+              ),
+              content: SizedBox(
+                width: 440,
+                child: loading
+                    ? const Padding(
+                        padding: EdgeInsets.all(32),
+                        child: Center(
+                          child: CircularProgressIndicator(),
+                        ),
+                      )
+                    : SingleChildScrollView(
+                        child: Column(
+                          crossAxisAlignment:
+                              CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _displayName(user),
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'Les permissions par défaut du rôle '
+                              'Équipe sont automatiquement cochées. '
+                              'Vous pouvez ajouter ou retirer les '
+                              'permissions supplémentaires.',
+                              style: TextStyle(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                                height: 1.4,
+                              ),
+                            ),
+                            const SizedBox(height: 18),
+                            ..._teamPermissionGroups.map(
+                              (group) {
+                                final permissions =
+                                    group['permissions']
+                                        as List<
+                                            Map<String, String>>;
+
+                                return Padding(
+                                  padding:
+                                      const EdgeInsets.only(
+                                    bottom: 14,
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        group['title']
+                                            .toString(),
+                                        style: const TextStyle(
+                                          fontWeight:
+                                              FontWeight.w700,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      ...permissions.map(
+                                        (permission) {
+                                          final key =
+                                              permission['key']!;
+
+                                          final label =
+                                              permission['label']!;
+
+                                          final isDefault =
+                                              _defaultTeamPermissions
+                                                  .contains(key);
+
+                                          return CheckboxListTile(
+                                            dense: true,
+                                            contentPadding:
+                                                EdgeInsets.zero,
+                                            value:
+                                                selectedPermissions
+                                                    .contains(key),
+                                            title: Text(label),
+                                            subtitle:
+                                                isDefault
+                                                    ? const Text(
+                                                        'Permission par défaut',
+                                                      )
+                                                    : null,
+                                            onChanged: saving
+                                                ? null
+                                                : (checked) {
+                                                    setDialogState(() {
+                                                      if (checked ==
+                                                          true) {
+                                                        selectedPermissions
+                                                            .add(key);
+                                                      } else {
+                                                        selectedPermissions
+                                                            .remove(key);
+                                                      }
+                                                    });
+                                                  },
+                                          );
+                                        },
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: saving
+                      ? null
+                      : () {
+                          Navigator.pop(
+                            dialogContext,
+                            false,
+                          );
+                        },
+                  child: const Text('Annuler'),
+                ),
+                FilledButton.icon(
+                  onPressed: loading || saving
+                      ? null
+                      : () async {
+                          setDialogState(() {
+                            saving = true;
+                          });
+
+                          try {
+                            await Api.put(
+                              '/users/$id/permissions/set/',
+                              {
+                                'permissions':
+                                    selectedPermissions
+                                        .toList(),
+                              },
+                            );
+
+                            if (!dialogContext.mounted) {
+                              return;
+                            }
+
+                            Navigator.pop(
+                              dialogContext,
+                              true,
+                            );
+                          } catch (e) {
+                            if (!dialogContext.mounted) {
+                              return;
+                            }
+
+                            setDialogState(() {
+                              saving = false;
+                            });
+
+                            if (e.toString().contains('403')) {
+                              return;
+                            }
+
+                            toast(
+                              dialogContext,
+                              'Impossible d’enregistrer les permissions.',
+                            );
+                          }
+                        },
+                  icon: saving
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                          ),
+                        )
+                      : const Icon(
+                          Icons.save_rounded,
+                        ),
+                  label: const Text(
+                    'Enregistrer',
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    if (result == true && mounted) {
+      toast(
+        context,
+        'Permissions de l’équipe mises à jour.',
+      );
+
+      await _loadUsers();
+    }
+  }
+
+  // ==========================================================
+  // PERMISSIONS PAR DÉFAUT DU RÔLE ÉQUIPE
+  // ==========================================================
+
+  final Set<String> _defaultTeamPermissions = {
+    'inventory.view_materiel',
+    'projet.view_projet',
+    'reservation.sortie_materiel',
+    'reservation.entree_materiel',
+    'reservation.view_reservation',
+    'emprunt.view_emprunt',
+    'inventory.view_maintenance',
+  };
+
+  // ==========================================================
+  // CHARGER LES PERMISSIONS
+  // ==========================================================
+
+  Future<void> _loadTeamPermissions(
+    dynamic id,
+    Set<String> selectedPermissions,
+  ) async {
+    final result = await Api.get(
+      '/users/$id/permissions/',
+    );
+
+    if (result is Map) {
+      final permissions = result['permissions'];
+
+      if (permissions is List) {
+        for (final item in permissions) {
+          String? key;
+
+          if (item is String) {
+            key = item;
+          } else if (item is Map) {
+            final permission = item['permission'];
+
+            if (permission != null) {
+              key = permission.toString();
+            }
+          }
+
+          if (key != null &&
+              key.isNotEmpty &&
+              key.contains('.')) {
+            selectedPermissions.add(key);
+          }
+        }
+      }
+    }
+
+    selectedPermissions.addAll(
+      _defaultTeamPermissions,
+    );
+  }
+
+  // ==========================================================
+  // PERMISSIONS DISPONIBLES POUR SOUS-ADMIN ÉQUIPE
+  // ==========================================================
+
+  final List<Map<String, dynamic>>
+      _teamPermissionGroups = [
+    {
+      'title': 'Matériel',
+      'permissions': [
+        {
+          'key': 'inventory.add_materiel',
+          'label': 'Ajouter du matériel',
+        },
+        {
+          'key': 'inventory.change_materiel',
+          'label': 'Modifier le matériel',
+        },
+        {
+          'key': 'inventory.delete_materiel',
+          'label': 'Supprimer le matériel',
+        },
+        {
+          'key': 'inventory.view_materiel',
+          'label': 'Consulter le matériel',
+        },
+        {
+          'key': 'inventory.view_categorie',
+          'label': 'Consulter les catégories',
+        },
+      ],
+    },
+    {
+      'title': 'Projets',
+      'permissions': [
+        {
+          'key': 'projet.add_projet',
+          'label': 'Créer un projet',
+        },
+        {
+          'key': 'projet.change_projet',
+          'label': 'Modifier un projet',
+        },
+        {
+          'key': 'projet.delete_projet',
+          'label': 'Supprimer un projet',
+        },
+        {
+          'key': 'projet.view_projet',
+          'label': 'Consulter les projets',
+        },
+      ],
+    },
+    {
+      'title': 'Réservations',
+      'permissions': [
+        {
+          'key': 'reservation.add_reservation',
+          'label': 'Créer une réservation',
+        },
+        {
+          'key': 'reservation.change_reservation',
+          'label': 'Modifier une réservation',
+        },
+        {
+          'key': 'reservation.delete_reservation',
+          'label': 'Supprimer une réservation',
+        },
+        {
+          'key': 'reservation.view_reservation',
+          'label': 'Consulter les réservations',
+        },
+        {
+          'key': 'reservation.sortie_materiel',
+          'label': 'Effectuer la sortie du matériel',
+        },
+        {
+          'key': 'reservation.entree_materiel',
+          'label': 'Effectuer le retour du matériel',
+        },
+      ],
+    },
+    {
+      'title': 'Emprunts',
+      'permissions': [
+        {
+          'key': 'emprunt.add_emprunt',
+          'label': 'Créer un emprunt',
+        },
+        {
+          'key': 'emprunt.change_emprunt',
+          'label': 'Modifier un emprunt',
+        },
+        {
+          'key': 'emprunt.delete_emprunt',
+          'label': 'Supprimer un emprunt',
+        },
+        {
+          'key': 'emprunt.view_emprunt',
+          'label': 'Consulter les emprunts',
+        },
+      ],
+    },
+    {
+      'title': 'Maintenance',
+      'permissions': [
+        {
+          'key': 'inventory.add_maintenance',
+          'label': 'Créer une maintenance',
+        },
+        {
+          'key': 'inventory.change_maintenance',
+          'label': 'Modifier une maintenance',
+        },
+        {
+          'key': 'inventory.delete_maintenance',
+          'label': 'Supprimer une maintenance',
+        },
+        {
+          'key': 'inventory.view_maintenance',
+          'label': 'Consulter les maintenances',
+        },
+      ],
+    },
+  ];
 
   // ==========================================================
   // NOM AFFICHÉ
@@ -721,6 +1161,8 @@ class _UsersScreenState extends State<UsersScreen> {
 
     final initials = _initials(user);
 
+    final isEquipe = role == 'equipe';
+
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       child: Padding(
@@ -750,9 +1192,7 @@ class _UsersScreenState extends State<UsersScreen> {
                             )
                           : null,
                 ),
-
                 const SizedBox(width: 14),
-
                 Expanded(
                   child: Column(
                     crossAxisAlignment:
@@ -769,7 +1209,6 @@ class _UsersScreenState extends State<UsersScreen> {
                               FontWeight.bold,
                         ),
                       ),
-
                       if (email.isNotEmpty) ...[
                         const SizedBox(height: 4),
                         Text(
@@ -784,9 +1223,7 @@ class _UsersScreenState extends State<UsersScreen> {
                           ),
                         ),
                       ],
-
                       const SizedBox(height: 8),
-
                       Wrap(
                         spacing: 6,
                         runSpacing: 6,
@@ -802,7 +1239,6 @@ class _UsersScreenState extends State<UsersScreen> {
                             visualDensity:
                                 VisualDensity.compact,
                           ),
-
                           Chip(
                             label: Text(
                               _validationLabel(
@@ -819,7 +1255,6 @@ class _UsersScreenState extends State<UsersScreen> {
                               ),
                             ),
                           ),
-
                           if (isActive)
                             const Chip(
                               label: Text('Actif'),
@@ -833,18 +1268,23 @@ class _UsersScreenState extends State<UsersScreen> {
                 ),
               ],
             ),
-
             const SizedBox(height: 12),
-
             const Divider(),
-
             const SizedBox(height: 4),
-
             Row(
               mainAxisAlignment:
                   MainAxisAlignment.end,
               children: [
-                // Modifier
+                if (isEquipe)
+                  IconButton(
+                    tooltip: 'Permissions équipe',
+                    onPressed: () {
+                      _manageTeamPermissions(user);
+                    },
+                    icon: const Icon(
+                      Icons.admin_panel_settings_outlined,
+                    ),
+                  ),
                 IconButton(
                   tooltip: 'Modifier',
                   onPressed: () {
@@ -854,8 +1294,6 @@ class _UsersScreenState extends State<UsersScreen> {
                     Icons.edit_outlined,
                   ),
                 ),
-
-                // Validation
                 if (validationStatus == 'pending') ...[
                   IconButton(
                     tooltip: 'Valider',
@@ -866,7 +1304,6 @@ class _UsersScreenState extends State<UsersScreen> {
                       Icons.check_circle_outline,
                     ),
                   ),
-
                   IconButton(
                     tooltip: 'Refuser',
                     onPressed: () {
@@ -877,8 +1314,6 @@ class _UsersScreenState extends State<UsersScreen> {
                     ),
                   ),
                 ],
-
-                // Supprimer
                 if (!isCurrentUser)
                   IconButton(
                     tooltip: 'Supprimer',
@@ -896,6 +1331,10 @@ class _UsersScreenState extends State<UsersScreen> {
       ),
     );
   }
+
+  // ==========================================================
+  // INITIALES
+  // ==========================================================
 
   String _initials(Map<String, dynamic> user) {
     final first =
@@ -934,8 +1373,6 @@ class _UsersScreenState extends State<UsersScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Sécurité supplémentaire :
-    // si non-admin dia tsy mampiseho warning na UI.
     if (!_isAdmin) {
       return const SizedBox.shrink();
     }

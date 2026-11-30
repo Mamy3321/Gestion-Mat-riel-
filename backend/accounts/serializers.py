@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+from rest_framework_simplejwt.tokens import RefreshToken
 
 from .models import User
 
@@ -103,6 +103,7 @@ class RegisterSerializer(serializers.ModelSerializer):
         if User.objects.filter(
             email__iexact=email
         ).exists():
+
             raise serializers.ValidationError(
                 "Cette adresse email est déjà utilisée."
             )
@@ -115,7 +116,11 @@ class RegisterSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
 
-        if attrs["password"] != attrs["password_confirmation"]:
+        if (
+            attrs["password"]
+            != attrs["password_confirmation"]
+        ):
+
             raise serializers.ValidationError({
                 "password_confirmation":
                     "Les mots de passe ne correspondent pas."
@@ -136,6 +141,7 @@ class RegisterSerializer(serializers.ModelSerializer):
         username = ""
 
         for char in base:
+
             if char.isalnum() or char in "._-":
                 username += char
 
@@ -146,7 +152,7 @@ class RegisterSerializer(serializers.ModelSerializer):
         original = username
         counter = 1
 
-        # Vérifie l'unicité
+        # Vérification unicité
         while User.objects.filter(
             username__iexact=username
         ).exists():
@@ -172,7 +178,7 @@ class RegisterSerializer(serializers.ModelSerializer):
             "password"
         )
 
-        # Email normalisé
+        # Normaliser email
         email = validated_data.get(
             "email",
             ""
@@ -180,10 +186,12 @@ class RegisterSerializer(serializers.ModelSerializer):
 
         validated_data["email"] = email
 
-        # Génération automatique de l'identifiant
-        username = self._generate_username(email)
+        # Générer username automatiquement
+        username = self._generate_username(
+            email
+        )
 
-        # Création utilisateur
+        # Créer utilisateur
         user = User(
             username=username,
             **validated_data,
@@ -197,7 +205,8 @@ class RegisterSerializer(serializers.ModelSerializer):
             User.ValidationStatus.PENDING
         )
 
-        # Impossible de se connecter avant validation Admin
+        # Impossible de se connecter
+        # avant validation Admin
         user.is_active = False
 
         # Mot de passe sécurisé
@@ -256,15 +265,29 @@ class ProfileSerializer(serializers.ModelSerializer):
         validated_data,
     ):
 
+        # ----------------------------------------------------
+        # PRENOM
+        # ----------------------------------------------------
+
         if "first_name" in validated_data:
+
             instance.first_name = (
                 validated_data["first_name"].strip()
             )
 
+        # ----------------------------------------------------
+        # NOM
+        # ----------------------------------------------------
+
         if "last_name" in validated_data:
+
             instance.last_name = (
                 validated_data["last_name"].strip()
             )
+
+        # ----------------------------------------------------
+        # EMAIL
+        # ----------------------------------------------------
 
         if "email" in validated_data:
 
@@ -274,8 +297,7 @@ class ProfileSerializer(serializers.ModelSerializer):
                 .lower()
             )
 
-            # Vérifier qu'aucun autre utilisateur
-            # n'utilise déjà cet email.
+            # Vérifier unicité email
             if User.objects.filter(
                 email__iexact=email
             ).exclude(
@@ -289,8 +311,15 @@ class ProfileSerializer(serializers.ModelSerializer):
 
             instance.email = email
 
+        # ----------------------------------------------------
+        # PHOTO
+        # ----------------------------------------------------
+
         if "photo" in validated_data:
-            instance.photo = validated_data["photo"]
+
+            instance.photo = (
+                validated_data["photo"]
+            )
 
         instance.save()
 
@@ -302,12 +331,10 @@ class ProfileSerializer(serializers.ModelSerializer):
 # ============================================================
 
 class AdminUserSerializer(serializers.ModelSerializer):
-
     nom_complet = serializers.SerializerMethodField()
 
     class Meta:
         model = User
-
         fields = [
             "id",
             "username",
@@ -321,33 +348,142 @@ class AdminUserSerializer(serializers.ModelSerializer):
             "photo",
         ]
 
-        read_only_fields = [
-            "id",
-            "username",
-            "validation_status",
-            "is_active",
-            "nom_complet",
-        ]
+        extra_kwargs = {
+            "username": {
+                "read_only": True,
+            },
+            "role": {
+                "required": False,
+            },
+            "validation_status": {
+                "required": False,
+            },
+            "is_active": {
+                "required": False,
+            },
+        }
 
     def get_nom_complet(self, obj):
-        return (
-            obj.get_full_name()
-            or obj.username
-        )
+        return obj.get_full_name() or obj.username
 
 
 # ============================================================
 # LOGIN SERIALIZER
 # ============================================================
 
-class LoginSerializer(TokenObtainPairSerializer):
+class LoginSerializer(serializers.Serializer):
+
+    email = serializers.EmailField(
+        write_only=True
+    )
+
+    password = serializers.CharField(
+        write_only=True
+    )
 
     def validate(self, attrs):
 
-        data = super().validate(attrs)
+        # ----------------------------------------------------
+        # RECUPERATION DONNEES
+        # ----------------------------------------------------
 
-        data["user"] = UserSerializer(
-            self.user
-        ).data
+        email = attrs["email"].strip().lower()
+        password = attrs["password"]
 
-        return data
+        # ----------------------------------------------------
+        # VERIFICATION EMAIL
+        # ----------------------------------------------------
+
+        try:
+
+            user = User.objects.get(
+                email__iexact=email
+            )
+
+        except User.DoesNotExist:
+
+            raise serializers.ValidationError({
+                "detail":
+                    "Email ou mot de passe incorrect."
+            })
+
+        # ----------------------------------------------------
+        # VERIFICATION MOT DE PASSE
+        # ----------------------------------------------------
+
+        if not user.check_password(password):
+
+            raise serializers.ValidationError({
+                "detail":
+                    "Email ou mot de passe incorrect."
+            })
+
+        # ----------------------------------------------------
+        # VERIFICATION COMPTE ACTIF
+        # ----------------------------------------------------
+
+        if not user.is_active:
+
+            # Compte en attente
+            if (
+                user.validation_status
+                == User.ValidationStatus.PENDING
+            ):
+
+                raise serializers.ValidationError({
+                    "detail":
+                        "Votre compte est encore en attente de validation par un administrateur."
+                })
+
+            # Compte refusé
+            if (
+                user.validation_status
+                == User.ValidationStatus.REJECTED
+            ):
+
+                raise serializers.ValidationError({
+                    "detail":
+                        "Votre compte a été refusé par un administrateur."
+                })
+
+            # Autre cas désactivé
+            raise serializers.ValidationError({
+                "detail":
+                    "Votre compte est désactivé."
+            })
+
+        # ----------------------------------------------------
+        # VERIFICATION VALIDATION
+        # ----------------------------------------------------
+
+        if (
+            user.validation_status
+            != User.ValidationStatus.APPROVED
+        ):
+
+            raise serializers.ValidationError({
+                "detail":
+                    "Votre compte n'est pas encore validé par un administrateur."
+            })
+
+        # ----------------------------------------------------
+        # GENERATION JWT
+        # ----------------------------------------------------
+
+        refresh = RefreshToken.for_user(
+            user
+        )
+
+        # ----------------------------------------------------
+        # REPONSE LOGIN
+        # ----------------------------------------------------
+
+        return {
+            "refresh": str(refresh),
+            "access": str(
+                refresh.access_token
+            ),
+            "user": UserSerializer(
+                user
+            ).data,
+        }

@@ -1,4 +1,7 @@
-from django.contrib.auth.models import AbstractUser
+from django.contrib.auth.models import (
+    AbstractUser,
+    Permission,
+)
 from django.db import models
 
 
@@ -33,4 +36,68 @@ class User(AbstractUser):
     )
 
     def __str__(self):
-        return self.get_full_name() or self.username
+        return (
+            self.get_full_name()
+            or self.username
+        )
+
+
+# ============================================================
+# OVERRIDE DES PERMISSIONS D'UN UTILISATEUR
+# ============================================================
+
+class UserPermissionOverride(models.Model):
+
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="permission_overrides",
+    )
+
+    permission = models.ForeignKey(
+        Permission,
+        on_delete=models.CASCADE,
+        related_name="user_permission_overrides",
+    )
+
+    # True  = permission accordée
+    # False = permission retirée
+    granted = models.BooleanField(
+        default=True
+    )
+
+    created_at = models.DateTimeField(
+        auto_now_add=True
+    )
+
+    updated_at = models.DateTimeField(
+        auto_now=True
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=[
+                    "user",
+                    "permission",
+                ],
+                name=(
+                    "unique_user_permission_override"
+                ),
+            )
+        ]
+
+    def __str__(self):
+
+        state = (
+            "grant"
+            if self.granted
+            else "deny"
+        )
+
+        return (
+            f"{self.user.username} - "
+            f"{self.permission.content_type.app_label}."
+            f"{self.permission.codename} - "
+            f"{state}"
+        )

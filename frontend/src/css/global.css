@@ -1,0 +1,1191 @@
+/* =========================================================
+   GLOBAL
+========================================================= */
+
+:root {
+  --bg: #f5f7fb;
+  --surface: #ffffff;
+  --surface-soft: #f9fafb;
+
+  --border: #e7eaf0;
+  --border-strong: #dfe3ea;
+
+  --text: #111827;
+  --text-soft: #6b7280;
+  --text-muted: #9ca3af;
+
+  --primary: #2563eb;
+  --primary-dark: #1d4ed8;
+
+  --success: #059669;
+  --warning: #d97706;
+  --danger: #dc2626;
+
+  --sidebar: #ffffff;
+  --sidebar-text: #374151;
+  --sidebar-muted: #6b7280;
+  --sidebar-hover: #f1f5f9;
+}
+
+html.dark {
+  --bg: #0b1220;
+  --surface: #111827;
+  --surface-soft: #172033;
+
+  --border: #263244;
+  --border-strong: #334155;
+
+  --text: #e5e7eb;
+  --text-soft: #94a3b8;
+  --text-muted: #64748b;
+
+  --primary: #2563eb;
+  --primary-dark: #1d4ed8;
+
+  --sidebar: #111827;
+  --sidebar-text: #e5e7eb;
+  --sidebar-muted: #94a3b8;
+  --sidebar-hover: #1f2937;
+}
+
+/* =========================================================
+   RESET
+========================================================= */
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+html {
+  color-scheme: light;
+}
+
+html.dark {
+  color-scheme: dark;
+}
+
+body {
+  margin: 0;
+
+  font-family:
+    Inter,
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+
+  background: var(--bg);
+  color: var(--text);
+
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+a {
+  text-decoration: none;
+  color: inherit;
+}
+
+img {
+  max-width: 100%;
+  display: block;
+}
+
+/* =========================================================
+   APP
+========================================================= */
+
+.app-shell {
+  min-height: 100vh;
+  display: flex;
+  background: var(--bg);
+}
+
+.main {
+  min-width: 0;
+  flex: 1;
+  background: var(--bg);
+}
+
+.content {
+  width: 100%;
+  max-width: 1500px;
+  margin: 0 auto;
+  padding: 28px;
+}
+
+/* =========================================================
+   PAGE HEADER
+========================================================= */
+
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+
+  gap: 20px;
+  margin-bottom: 24px;
+}
+
+.page-header h1 {
+  margin: 0 0 5px;
+
+  font-size: 26px;
+  line-height: 1.2;
+}
+
+.page-header p {
+  margin: 0;
+
+  color: var(--text-soft);
+  font-size: 14px;
+}
+
+/* =========================================================
+   BUTTONS
+========================================================= */
+
+.btn {
+  border: 0;
+  border-radius: 9px;
+
+  padding: 10px 15px;
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+
+  font-size: 14px;
+  font-weight: 600;
+
+  transition:
+    background-color 0.15s ease,
+    transform 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.btn:hover {
+  transform: translateY(-1px);
+}
+
+.btn-primary {
+  background: var(--primary);
+  color: #ffffff;
+}
+
+.btn-primary:hover {
+  background: var(--primary-dark);
+}
+
+.btn-secondary {
+  background: #eef2f7;
+  color: #374151;
+}
+
+.btn-secondary:hover {
+  background: #e5e7eb;
+}
+
+.btn-danger {
+  background: var(--danger);
+  color: #ffffff;
+}
+
+.btn-danger:hover {
+  background: #b91c1c;
+}
+
+.full {
+  width: 100%;
+  margin-top: 18px;
+}
+
+/* =========================================================
+   STAT CARDS
+========================================================= */
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+}
+
+.stat-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+
+  padding: 18px;
+
+  display: flex;
+  align-items: center;
+  gap: 14px;
+
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    transform 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.stat-card:hover {
+  transform: translateY(-1px);
+}
+
+.stat-card-clickable {
+  cursor: pointer;
+}
+
+.stat-card-clickable:hover {
+  border-color: #93c5fd;
+  box-shadow: 0 8px 25px rgba(15, 23, 42, 0.08);
+}
+
+.stat-icon {
+  width: 44px;
+  height: 44px;
+
+  border-radius: 11px;
+
+  display: grid;
+  place-items: center;
+
+  background: #eff6ff;
+  color: var(--primary);
+
+  flex: 0 0 auto;
+}
+
+.stat-card span {
+  display: block;
+
+  color: var(--text-soft);
+  font-size: 12px;
+}
+
+.stat-card strong {
+  display: block;
+
+  margin-top: 3px;
+
+  color: var(--text);
+  font-size: 25px;
+}
+
+.stat-card.success .stat-icon {
+  background: #ecfdf5;
+  color: #059669;
+}
+
+.stat-card.info .stat-icon {
+  background: #eff6ff;
+  color: #2563eb;
+}
+
+.stat-card.warning .stat-icon {
+  background: #fffbeb;
+  color: #d97706;
+}
+
+.stat-card.danger .stat-icon {
+  background: #fef2f2;
+  color: #dc2626;
+}
+
+/* =========================================================
+   WELCOME
+========================================================= */
+
+.welcome-panel {
+  margin-top: 20px;
+
+  background: linear-gradient(
+    135deg,
+    #1e3a8a,
+    #2563eb
+  );
+
+  color: #ffffff;
+
+  border-radius: 16px;
+
+  padding: 28px;
+
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.welcome-panel h2 {
+  margin: 0 0 8px;
+}
+
+.welcome-panel p {
+  margin: 0;
+
+  max-width: 650px;
+
+  color: #dbeafe;
+}
+
+/* =========================================================
+   TOOLBAR
+========================================================= */
+
+.toolbar {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.search-box {
+  max-width: 400px;
+  flex: 1;
+
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  padding: 0 12px;
+
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+
+  color: var(--text-muted);
+}
+
+.search-box input {
+  width: 100%;
+
+  padding: 11px 0;
+
+  border: 0;
+  outline: 0;
+
+  background: transparent;
+  color: var(--text);
+}
+
+.search-box input::placeholder {
+  color: var(--text-muted);
+}
+
+.toolbar select,
+.form-grid select {
+  padding: 10px 12px;
+
+  background: var(--surface);
+  color: var(--text);
+
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+
+  outline: 0;
+}
+
+.toolbar select:focus,
+.form-grid select:focus {
+  border-color: #60a5fa;
+}
+
+/* =========================================================
+   TABLE
+========================================================= */
+
+.table-card,
+.section-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+
+  overflow: hidden;
+
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.table-card.inner {
+  border: 0;
+  border-radius: 0;
+}
+
+.table-card table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table-card th {
+  padding: 13px 16px;
+
+  background: var(--surface-soft);
+
+  color: var(--text-soft);
+
+  text-align: left;
+
+  font-size: 11px;
+  text-transform: uppercase;
+
+  white-space: nowrap;
+}
+
+.table-card td {
+  padding: 14px 16px;
+
+  border-top: 1px solid var(--border);
+
+  color: var(--text);
+
+  font-size: 13px;
+}
+
+.table-card td strong,
+.table-card td small {
+  display: block;
+}
+
+.table-card td small {
+  margin-top: 3px;
+  color: var(--text-muted);
+}
+
+/* =========================================================
+   TABLE ACTIONS
+========================================================= */
+
+.actions {
+  display: flex;
+  gap: 5px;
+}
+
+.table-action {
+  width: 34px;
+  height: 34px;
+
+  border: 0;
+  border-radius: 8px;
+
+  display: grid;
+  place-items: center;
+
+  background: #f3f4f6;
+  color: #374151;
+}
+
+.table-action:hover {
+  background: #e5e7eb;
+}
+
+.table-action.delete {
+  color: #dc2626;
+}
+
+/* =========================================================
+   CHIPS
+========================================================= */
+
+.chip {
+  display: inline-block;
+
+  padding: 5px 9px;
+
+  border-radius: 999px;
+
+  background: #eef2f7;
+  color: #4b5563;
+
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.chip.disponible,
+.chip.success,
+.chip.bon {
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.chip.tournage,
+.chip.info {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.chip.maintenance,
+.chip.warning {
+  background: #fffbeb;
+  color: #b45309;
+}
+
+.chip.hors_service,
+.chip.danger,
+.chip.hs {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.chip.neuf {
+  background: #f5f3ff;
+  color: #6d28d9;
+}
+
+.chip.use {
+  background: #fff7ed;
+  color: #c2410c;
+}
+
+/* =========================================================
+   LOADING / EMPTY
+========================================================= */
+
+.loading,
+.empty {
+  min-height: 220px;
+
+  display: grid;
+  place-items: center;
+
+  color: var(--text-soft);
+  gap: 8px;
+}
+
+.spin {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* =========================================================
+   PROJECT CARDS
+========================================================= */
+
+.project-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+
+.project-card {
+  background: var(--surface);
+
+  border: 1px solid var(--border);
+  border-radius: 14px;
+
+  padding: 19px;
+
+  display: flex;
+  gap: 14px;
+
+  transition:
+    border-color 0.15s ease,
+    transform 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.project-card:hover {
+  border-color: #93c5fd;
+  transform: translateY(-1px);
+}
+
+.project-icon {
+  width: 44px;
+  height: 44px;
+
+  flex: none;
+
+  border-radius: 11px;
+
+  background: #eff6ff;
+  color: #2563eb;
+
+  display: grid;
+  place-items: center;
+}
+
+.project-card h3 {
+  margin: 1px 0 5px;
+}
+
+.project-card p {
+  margin: 0 0 9px;
+
+  color: var(--text-soft);
+  font-size: 13px;
+}
+
+.project-card span {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+/* =========================================================
+   BACK LINK
+========================================================= */
+
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+
+  margin-bottom: 16px;
+
+  color: var(--primary);
+  font-size: 13px;
+}
+
+/* =========================================================
+   SECTION CARD
+========================================================= */
+
+.section-card {
+  padding: 0;
+}
+
+.section-head {
+  padding: 18px;
+
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+
+  border-bottom: 1px solid var(--border);
+}
+
+.section-head h2 {
+  margin: 0;
+  font-size: 17px;
+}
+
+/* =========================================================
+   NOTIFICATIONS
+========================================================= */
+
+.notification-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.notification-card {
+  background: var(--surface);
+
+  border: 1px solid var(--border);
+  border-radius: 13px;
+
+  padding: 15px;
+
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+
+.notification-card.read {
+  opacity: 0.65;
+}
+
+.notification-icon {
+  width: 40px;
+  height: 40px;
+
+  border-radius: 10px;
+
+  display: grid;
+  place-items: center;
+
+  background: #eff6ff;
+  color: #2563eb;
+}
+
+.notification-body {
+  flex: 1;
+}
+
+.notification-body p {
+  margin: 0;
+  font-size: 14px;
+}
+
+.notification-body small {
+  color: var(--text-muted);
+}
+
+.notification-actions {
+  display: flex;
+  gap: 5px;
+}
+
+.notification-actions button {
+  border: 0;
+  background: transparent;
+
+  padding: 7px;
+
+  color: var(--text-soft);
+}
+
+.notification-actions button:hover {
+  color: var(--primary);
+}
+
+/* =========================================================
+   PROFILE
+========================================================= */
+
+.profile-card {
+  position: relative;
+  overflow: hidden;
+
+  background: var(--surface);
+
+  border: 1px solid var(--border);
+  border-radius: 16px;
+
+  padding: 35px;
+
+  display: flex;
+  align-items: center;
+  gap: 22px;
+}
+
+.profile-avatar {
+  width: 82px;
+  height: 82px;
+
+  border-radius: 50%;
+
+  display: grid;
+  place-items: center;
+
+  background: #dbeafe;
+  color: #1d4ed8;
+
+  font-size: 30px;
+  font-weight: 800;
+}
+
+.profile-card h2 {
+  margin: 0 0 10px;
+}
+
+.profile-card p {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+
+  color: var(--text-soft);
+  font-size: 14px;
+}
+
+.profile-bg {
+  position: absolute;
+  right: 30px;
+
+  color: #eef2f7;
+
+  z-index: 0;
+}
+
+.profile-card > *:not(.profile-bg) {
+  position: relative;
+  z-index: 1;
+}
+
+/* =========================================================
+   MODAL
+========================================================= */
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+
+  background: rgba(15, 23, 42, 0.52);
+
+  display: grid;
+  place-items: center;
+
+  padding: 20px;
+
+  z-index: 100;
+}
+
+.modal {
+  width: min(700px, 100%);
+  max-height: 90vh;
+
+  overflow: auto;
+
+  padding: 22px;
+
+  background: var(--surface);
+
+  border-radius: 15px;
+
+  box-shadow:
+    0 20px 70px rgba(0, 0, 0, 0.25);
+}
+
+.modal-head {
+  margin-bottom: 18px;
+
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.modal-head h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+/* =========================================================
+   FORMS
+========================================================= */
+
+.form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.form-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+  color: var(--text-soft);
+
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.form-grid input,
+.form-grid select {
+  width: 100%;
+
+  padding: 10px 11px;
+
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+
+  outline: 0;
+
+  background: var(--surface);
+  color: var(--text);
+}
+
+.form-grid input:focus,
+.form-grid select:focus {
+  border-color: #60a5fa;
+
+  box-shadow:
+    0 0 0 3px #dbeafe;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+
+  margin-top: 20px;
+}
+
+/* =========================================================
+   ERROR
+========================================================= */
+
+.error-box {
+  margin-bottom: 14px;
+
+  padding: 10px 12px;
+
+  background: #fef2f2;
+  color: #b91c1c;
+
+  border: 1px solid #fecaca;
+  border-radius: 9px;
+
+  font-size: 13px;
+}
+
+/* =========================================================
+   AVAILABLE MATERIALS
+========================================================= */
+
+.available-list {
+  max-height: 380px;
+  overflow: auto;
+
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+
+  padding: 12px;
+
+  border-bottom: 1px solid var(--border);
+}
+
+.check-row:last-child {
+  border-bottom: 0;
+}
+
+.check-row span {
+  display: flex;
+  flex-direction: column;
+}
+
+.check-row small {
+  color: var(--text-muted);
+}
+
+/* =========================================================
+   LOGIN
+========================================================= */
+
+.login-page {
+  min-height: 100vh;
+
+  display: grid;
+  place-items: center;
+
+  background:
+    linear-gradient(
+      135deg,
+      #eff6ff,
+      #f8fafc
+    );
+
+  padding: 20px;
+}
+
+.login-card {
+  width: min(420px, 100%);
+
+  padding: 34px;
+
+  background: var(--surface);
+
+  border: 1px solid var(--border);
+  border-radius: 18px;
+
+  box-shadow:
+    0 20px 50px rgba(15, 23, 42, 0.08);
+}
+
+.login-logo {
+  margin: 0 auto 16px;
+}
+
+.login-card h1 {
+  margin: 0;
+
+  text-align: center;
+
+  font-size: 24px;
+}
+
+.login-card > p {
+  margin: 7px 0 28px;
+
+  text-align: center;
+
+  color: var(--text-soft);
+
+  font-size: 13px;
+}
+
+.login-card form {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.login-card label {
+  margin-top: 5px;
+
+  color: var(--text-soft);
+
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.input-icon {
+  height: 44px;
+
+  display: flex;
+  align-items: center;
+
+  padding: 0 11px;
+
+  gap: 8px;
+
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+
+  color: var(--text-muted);
+}
+
+.input-icon input {
+  min-width: 0;
+  flex: 1;
+
+  border: 0;
+  outline: 0;
+
+  background: transparent;
+  color: var(--text);
+}
+
+.input-icon button {
+  border: 0;
+  background: transparent;
+
+  color: var(--text-soft);
+
+  display: grid;
+  place-items: center;
+}
+
+/* =========================================================
+   DARK MODE COMMON
+========================================================= */
+
+html.dark .btn-secondary {
+  background: #1f2937;
+  color: #e5e7eb;
+}
+
+html.dark .btn-secondary:hover {
+  background: #263244;
+}
+
+html.dark .table-action {
+  background: #1f2937;
+  color: #e5e7eb;
+}
+
+html.dark .table-action:hover {
+  background: #263244;
+}
+
+html.dark .modal-backdrop {
+  background: rgba(0, 0, 0, 0.7);
+}
+
+html.dark .profile-bg {
+  color: #1f2937;
+}
+
+html.dark .login-page {
+  background: #0b1220;
+}
+
+html.dark .input-icon {
+  border-color: #334155;
+}
+
+html.dark .login-card {
+  box-shadow:
+    0 20px 50px rgba(0, 0, 0, 0.25);
+}
+
+/* =========================================================
+   RESPONSIVE COMMON
+========================================================= */
+
+@media (max-width: 1100px) {
+  .stat-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .project-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 800px) {
+  .content {
+    padding: 18px;
+  }
+
+  .page-header {
+    align-items: flex-start;
+  }
+
+  .stat-grid,
+  .project-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .toolbar {
+    flex-direction: column;
+  }
+
+  .search-box {
+    max-width: none;
+  }
+
+  .table-card {
+    overflow-x: auto;
+  }
+
+  .table-card table {
+    min-width: 700px;
+  }
+
+  .welcome-panel {
+    padding: 20px;
+  }
+
+  .welcome-panel svg {
+    display: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .profile-card {
+    padding: 24px;
+
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .modal {
+    padding: 18px;
+  }
+}

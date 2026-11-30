@@ -1,4 +1,7 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../api.dart';
 import '../widgets.dart';
@@ -21,6 +24,7 @@ class MaterialFormScreen extends StatefulWidget {
 class _MaterialFormScreenState
     extends State<MaterialFormScreen> {
   final _formKey = GlobalKey<FormState>();
+  final ImagePicker _picker = ImagePicker();
 
   final _nom = TextEditingController();
   final _marque = TextEditingController();
@@ -39,6 +43,10 @@ class _MaterialFormScreenState
   bool _loading = false;
   bool _loadingData = false;
   bool _loadingParents = true;
+
+  Uint8List? _photoBytes;
+  String? _photoName;
+  String? _existingPhotoUrl;
 
   @override
   void initState() {
@@ -62,6 +70,10 @@ class _MaterialFormScreenState
     super.dispose();
   }
 
+  // ================================================================
+  // INT
+  // ================================================================
+
   int? _toInt(dynamic value) {
     if (value == null) {
       return null;
@@ -75,6 +87,199 @@ class _MaterialFormScreenState
       value.toString(),
     );
   }
+
+  // ================================================================
+  // PHOTO
+  // ================================================================
+
+  Future<void> _pickPhoto() async {
+    try {
+      final image = await _picker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 85,
+        maxWidth: 1600,
+        maxHeight: 1600,
+      );
+
+      if (image == null) {
+        return;
+      }
+
+      final bytes = await image.readAsBytes();
+
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _photoBytes = bytes;
+        _photoName = image.name;
+        _existingPhotoUrl = null;
+      });
+    } catch (e) {
+      if (mounted) {
+        toast(
+          context,
+          'Impossible de sélectionner la photo : $e',
+        );
+      }
+    }
+  }
+
+  void _removePhoto() {
+    setState(() {
+      _photoBytes = null;
+      _photoName = null;
+      _existingPhotoUrl = null;
+    });
+  }
+
+  Widget _photoPreview() {
+    if (_photoBytes != null) {
+      return Image.memory(
+        _photoBytes!,
+        width: double.infinity,
+        height: 220,
+        fit: BoxFit.cover,
+      );
+    }
+
+    if (_existingPhotoUrl != null &&
+        _existingPhotoUrl!.trim().isNotEmpty) {
+      final url = Api.fileUrl(
+        _existingPhotoUrl,
+      );
+
+      return Image.network(
+        url,
+        width: double.infinity,
+        height: 220,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) {
+          return _emptyPhoto();
+        },
+      );
+    }
+
+    return _emptyPhoto();
+  }
+
+  Widget _emptyPhoto() {
+    return Container(
+      width: double.infinity,
+      height: 220,
+      color: Theme.of(context)
+          .colorScheme
+          .surfaceContainerHighest,
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.image_outlined,
+              size: 54,
+              color: Theme.of(context)
+                  .colorScheme
+                  .onSurfaceVariant,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Aucune photo',
+              style: TextStyle(
+                color: Theme.of(context)
+                    .colorScheme
+                    .onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _photoField() {
+    final hasPhoto =
+        _photoBytes != null ||
+        (_existingPhotoUrl != null &&
+            _existingPhotoUrl!
+                .trim()
+                .isNotEmpty);
+
+    return Column(
+      crossAxisAlignment:
+          CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Photo',
+          style: Theme.of(context)
+              .textTheme
+              .titleMedium,
+        ),
+
+        const SizedBox(height: 10),
+
+        ClipRRect(
+          borderRadius:
+              BorderRadius.circular(12),
+          child: Container(
+            width: double.infinity,
+            decoration: BoxDecoration(
+              border: Border.all(
+                color: Theme.of(context)
+                    .colorScheme
+                    .outline,
+              ),
+              borderRadius:
+                  BorderRadius.circular(12),
+            ),
+            child: _photoPreview(),
+          ),
+        ),
+
+        const SizedBox(height: 10),
+
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed:
+                    _loading
+                        ? null
+                        : _pickPhoto,
+                icon: const Icon(
+                  Icons.photo_library_outlined,
+                ),
+                label: Text(
+                  hasPhoto
+                      ? 'Changer la photo'
+                      : 'Choisir une photo',
+                ),
+              ),
+            ),
+
+            if (hasPhoto) ...[
+              const SizedBox(width: 8),
+              IconButton(
+                tooltip:
+                    'Supprimer la photo',
+                onPressed:
+                    _loading
+                        ? null
+                        : _removePhoto,
+                icon: const Icon(
+                  Icons.delete_outline,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ],
+    );
+  }
+
+  // ================================================================
+  // CATEGORIES
+  // ================================================================
 
   Future<void> _loadCategories() async {
     try {
@@ -101,6 +306,10 @@ class _MaterialFormScreenState
     }
   }
 
+  // ================================================================
+  // PARENTS
+  // ================================================================
+
   Future<void> _loadParents() async {
     try {
       final data = await Api.get(
@@ -126,17 +335,9 @@ class _MaterialFormScreenState
           return false;
         }
 
-        /*
-         * Un matériel sans kit_parent
-         * est considéré comme parent.
-         */
         return item['kit_parent'] == null;
       }).toList();
 
-      /*
-       * En modification, il ne faut pas proposer
-       * le matériel lui-même comme son propre parent.
-       */
       final filtered = parents.where((item) {
         final id = _toInt(item['id']);
 
@@ -162,6 +363,10 @@ class _MaterialFormScreenState
       );
     }
   }
+
+  // ================================================================
+  // LOAD
+  // ================================================================
 
   Future<void> _load() async {
     setState(() {
@@ -246,14 +451,8 @@ class _MaterialFormScreenState
         _categorie =
             _toInt(m['categorie']);
 
-        /*
-         * Le backend peut retourner soit :
-         *
-         * kit_parent: 5
-         *
-         * soit un objet selon le serializer.
-         */
-        final kitParent = m['kit_parent'];
+        final kitParent =
+            m['kit_parent'];
 
         if (kitParent is Map) {
           _kitParentId =
@@ -262,6 +461,15 @@ class _MaterialFormScreenState
           _kitParentId =
               _toInt(kitParent);
         }
+
+        final photo =
+            m['photo']?.toString();
+
+        _existingPhotoUrl =
+            photo == null ||
+                    photo.isEmpty
+                ? null
+                : photo;
 
         _loadingData = false;
         _loadingParents = false;
@@ -283,6 +491,10 @@ class _MaterialFormScreenState
     }
   }
 
+  // ================================================================
+  // SAVE
+  // ================================================================
+
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) {
       return;
@@ -300,12 +512,14 @@ class _MaterialFormScreenState
       _loading = true;
     });
 
-    final body = <String, dynamic>{
+    final payload =
+        <String, dynamic>{
       'nom': _nom.text.trim(),
       'categorie': _categorie,
       'marque': _marque.text.trim(),
       'modele': _modele.text.trim(),
-      'numero_serie': _numeroSerie.text.trim(),
+      'numero_serie':
+          _numeroSerie.text.trim(),
       'etat': _etat,
       'statut': _statut,
       'kit_parent': _kitParentId,
@@ -314,16 +528,48 @@ class _MaterialFormScreenState
     try {
       dynamic result;
 
-      if (widget.isEdit) {
-        result = await Api.patch(
-          '/materiels/${widget.id}/',
-          body,
-        );
-      } else {
-        result = await Api.post(
-          '/materiels/',
-          body,
-        );
+      // ------------------------------------------------------------
+      // AVEC PHOTO
+      // ------------------------------------------------------------
+
+      if (_photoBytes != null) {
+        if (widget.isEdit) {
+          result =
+              await Api.patchMultipart(
+            '/materiels/${widget.id}/',
+            payload: payload,
+            photoBytes: _photoBytes,
+            photoName:
+                _photoName ?? 'materiel.jpg',
+          );
+        } else {
+          result =
+              await Api.postMultipart(
+            '/materiels/',
+            payload: payload,
+            photoBytes: _photoBytes,
+            photoName:
+                _photoName ?? 'materiel.jpg',
+          );
+        }
+      }
+
+      // ------------------------------------------------------------
+      // SANS PHOTO
+      // ------------------------------------------------------------
+
+      else {
+        if (widget.isEdit) {
+          result = await Api.patch(
+            '/materiels/${widget.id}/',
+            payload,
+          );
+        } else {
+          result = await Api.post(
+            '/materiels/',
+            payload,
+          );
+        }
       }
 
       if (!mounted) {
@@ -357,6 +603,10 @@ class _MaterialFormScreenState
     }
   }
 
+  // ================================================================
+  // DECORATION
+  // ================================================================
+
   InputDecoration _decoration(
     String label, {
     IconData? icon,
@@ -365,9 +615,14 @@ class _MaterialFormScreenState
       labelText: label,
       prefixIcon:
           icon == null ? null : Icon(icon),
-      border: const OutlineInputBorder(),
+      border:
+          const OutlineInputBorder(),
     );
   }
+
+  // ================================================================
+  // KIT PARENT
+  // ================================================================
 
   Widget _kitParentField() {
     if (_loadingParents) {
@@ -375,7 +630,8 @@ class _MaterialFormScreenState
         padding: EdgeInsets.symmetric(
           vertical: 8,
         ),
-        child: LinearProgressIndicator(),
+        child:
+            LinearProgressIndicator(),
       );
     }
 
@@ -386,7 +642,8 @@ class _MaterialFormScreenState
         prefixIcon: Icon(
           Icons.account_tree_outlined,
         ),
-        border: OutlineInputBorder(),
+        border:
+            OutlineInputBorder(),
         helperText:
             'Aucun = matériel principal',
       ),
@@ -399,7 +656,8 @@ class _MaterialFormScreenState
         ),
         ..._parents.map((parent) {
           if (parent is! Map) {
-            return const DropdownMenuItem<int?>(
+            return const DropdownMenuItem<
+                int?>(
               value: null,
               child: Text(
                 'Matériel',
@@ -411,7 +669,8 @@ class _MaterialFormScreenState
               _toInt(parent['id']);
 
           if (id == null) {
-            return const DropdownMenuItem<int?>(
+            return const DropdownMenuItem<
+                int?>(
               value: null,
               child: Text(
                 'Matériel sans ID',
@@ -424,7 +683,8 @@ class _MaterialFormScreenState
                   'Matériel';
 
           final qr =
-              parent['qr_code']?.toString() ??
+              parent['qr_code']
+                      ?.toString() ??
                   '';
 
           return DropdownMenuItem<int?>(
@@ -446,6 +706,10 @@ class _MaterialFormScreenState
       },
     );
   }
+
+  // ================================================================
+  // BUILD
+  // ================================================================
 
   @override
   Widget build(BuildContext context) {
@@ -477,7 +741,23 @@ class _MaterialFormScreenState
                         .titleLarge,
                   ),
 
-                  const SizedBox(height: 20),
+                  const SizedBox(
+                    height: 20,
+                  ),
+
+                  // ==================================================
+                  // PHOTO
+                  // ==================================================
+
+                  _photoField(),
+
+                  const SizedBox(
+                    height: 20,
+                  ),
+
+                  // ==================================================
+                  // NOM
+                  // ==================================================
 
                   TextFormField(
                     controller: _nom,
@@ -497,7 +777,13 @@ class _MaterialFormScreenState
                     },
                   ),
 
-                  const SizedBox(height: 12),
+                  const SizedBox(
+                    height: 12,
+                  ),
+
+                  // ==================================================
+                  // CATEGORIE
+                  // ==================================================
 
                   DropdownButtonFormField<int>(
                     initialValue:
@@ -558,11 +844,23 @@ class _MaterialFormScreenState
                     },
                   ),
 
-                  const SizedBox(height: 12),
+                  const SizedBox(
+                    height: 12,
+                  ),
+
+                  // ==================================================
+                  // KIT PARENT
+                  // ==================================================
 
                   _kitParentField(),
 
-                  const SizedBox(height: 12),
+                  const SizedBox(
+                    height: 12,
+                  ),
+
+                  // ==================================================
+                  // MARQUE
+                  // ==================================================
 
                   TextFormField(
                     controller: _marque,
@@ -574,7 +872,13 @@ class _MaterialFormScreenState
                     ),
                   ),
 
-                  const SizedBox(height: 12),
+                  const SizedBox(
+                    height: 12,
+                  ),
+
+                  // ==================================================
+                  // MODELE
+                  // ==================================================
 
                   TextFormField(
                     controller: _modele,
@@ -586,7 +890,13 @@ class _MaterialFormScreenState
                     ),
                   ),
 
-                  const SizedBox(height: 12),
+                  const SizedBox(
+                    height: 12,
+                  ),
+
+                  // ==================================================
+                  // NUMERO DE SERIE
+                  // ==================================================
 
                   TextFormField(
                     controller:
@@ -599,7 +909,13 @@ class _MaterialFormScreenState
                     ),
                   ),
 
-                  const SizedBox(height: 16),
+                  const SizedBox(
+                    height: 16,
+                  ),
+
+                  // ==================================================
+                  // ETAT
+                  // ==================================================
 
                   DropdownButtonFormField<String>(
                     initialValue: _etat,
@@ -642,7 +958,13 @@ class _MaterialFormScreenState
                     },
                   ),
 
-                  const SizedBox(height: 12),
+                  const SizedBox(
+                    height: 12,
+                  ),
+
+                  // ==================================================
+                  // STATUT
+                  // ==================================================
 
                   DropdownButtonFormField<String>(
                     initialValue: _statut,
@@ -697,11 +1019,18 @@ class _MaterialFormScreenState
                     },
                   ),
 
-                  const SizedBox(height: 24),
+                  const SizedBox(
+                    height: 24,
+                  ),
+
+                  // ==================================================
+                  // SAVE
+                  // ==================================================
 
                   SizedBox(
                     height: 50,
-                    child: FilledButton.icon(
+                    child:
+                        FilledButton.icon(
                       onPressed:
                           _loading
                               ? null
@@ -730,7 +1059,9 @@ class _MaterialFormScreenState
                     ),
                   ),
 
-                  const SizedBox(height: 30),
+                  const SizedBox(
+                    height: 30,
+                  ),
                 ],
               ),
             ),

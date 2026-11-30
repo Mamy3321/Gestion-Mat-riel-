@@ -23,7 +23,7 @@ from accounts.permissions import RolePermission
 # SYNCHRONISATION PROJETS / MATERIELS
 # ============================================================
 
-from bookings.services import update_material_status
+from inventory.services import update_material_status
 
 from .models import (
     Categorie,
@@ -53,9 +53,14 @@ class CategorieViewSet(viewsets.ModelViewSet):
         RolePermission,
     ]
 
-    write_roles = (
-        "admin",
-    )
+    permission_map = {
+        "list": "inventory.view_categorie",
+        "retrieve": "inventory.view_categorie",
+        "create": "inventory.add_categorie",
+        "update": "inventory.change_categorie",
+        "partial_update": "inventory.change_categorie",
+        "destroy": "inventory.delete_categorie",
+    }
 
     pagination_class = None
 
@@ -78,14 +83,24 @@ class MaterielViewSet(viewsets.ModelViewSet):
     )
 
     serializer_class = MaterielSerializer
-
     permission_classes = [
         RolePermission,
     ]
 
-    write_roles = (
-        "admin",
-    )
+    permission_map = {
+        "list": "inventory.view_materiel",
+        "retrieve": "inventory.view_materiel",
+        "create": "inventory.add_materiel",
+        "update": "inventory.change_materiel",
+        "partial_update": "inventory.change_materiel",
+        "destroy": "inventory.delete_materiel",
+        "par_qr": "inventory.view_materiel",
+        "qr": "inventory.view_materiel",
+        "historique": "inventory.view_materiel",
+        "modifier_equipement": "inventory.change_materiel",
+        "ajouter_equipement": "inventory.add_materiel",
+        "supprimer_equipement": "inventory.delete_materiel",
+    }
 
     pagination_class = None
 
@@ -140,7 +155,7 @@ class MaterielViewSet(viewsets.ModelViewSet):
             Projet :
                 preparation -> en_cours
 
-            Matériel réservé pour ce projet :
+            Matériel réservé :
                 dispo -> tournage
         """
 
@@ -161,27 +176,12 @@ class MaterielViewSet(viewsets.ModelViewSet):
         Retourne les matériels.
 
         Par défaut :
-            - tous les matériels sont accessibles à l'API.
+            tous les matériels sont accessibles.
 
         Avec :
             ?root=true
 
-        on retourne uniquement les matériels parents,
-        c'est-à-dire ceux qui n'ont pas de kit_parent.
-
-        Exemple :
-
-            Sony FX6
-                kit_parent = NULL
-                => affiché
-
-            Batterie BP-U100
-                kit_parent = Sony FX6
-                => non affichée
-
-            Carte CFexpress
-                kit_parent = Sony FX6
-                => non affichée
+        retourne uniquement les matériels parents.
         """
 
         queryset = (
@@ -196,12 +196,15 @@ class MaterielViewSet(viewsets.ModelViewSet):
         )
 
         # ----------------------------------------------------
-        # INVENTAIRE PRINCIPAL
+        # UNIQUEMENT LES PARENTS
         # ----------------------------------------------------
 
-        if self.request.query_params.get(
-            "root"
-        ) == "true":
+        if (
+            self.request.query_params.get(
+                "root"
+            )
+            == "true"
+        ):
 
             queryset = queryset.filter(
                 kit_parent__isnull=True
@@ -222,13 +225,14 @@ class MaterielViewSet(viewsets.ModelViewSet):
         """
         Création normale d'un matériel parent.
 
-        Un équipement enfant ne doit pas être créé
-        directement avec le CRUD général.
+        La création directe d'un équipement enfant
+        est interdite.
 
-        Pour créer un matériel avec ses équipements,
-        utiliser :
+        Pour créer un enfant :
+            POST /avec-equipements/
 
-            POST /api/materiels/avec-equipements/
+        ou :
+            POST /<parent_id>/ajouter-equipement/
         """
 
         # ----------------------------------------------------
@@ -298,22 +302,6 @@ class MaterielViewSet(viewsets.ModelViewSet):
         self,
         request,
     ):
-        """
-        Crée un matériel principal et ses équipements
-        dans la même transaction.
-
-        Exemple :
-
-            Drone
-                ├── Batterie
-                ├── Radiocommande
-                └── Hélices
-
-        Les équipements restent liés au parent.
-
-        Le matériel parent est le seul élément destiné
-        à être utilisé dans l'inventaire principal.
-        """
 
         serializer = MaterielCreateSerializer(
             data=request.data,
@@ -341,7 +329,7 @@ class MaterielViewSet(viewsets.ModelViewSet):
         )
 
     # ========================================================
-    # UPDATE
+    # UPDATE PARENT
     # ========================================================
 
     def update(
@@ -354,21 +342,7 @@ class MaterielViewSet(viewsets.ModelViewSet):
         Modification d'un matériel parent.
 
         Un équipement enfant ne peut pas être modifié
-        comme matériel indépendant.
-
-        IMPORTANT :
-        Le statut du parent n'est PAS propagé aux enfants.
-
-        Exemple :
-
-            Sony FX6
-                statut = tournage
-
-            Batterie
-                aucun statut métier indépendant
-
-            Carte CFexpress
-                aucun statut métier indépendant
+        directement avec le CRUD général.
         """
 
         instance = self.get_object()
@@ -403,7 +377,7 @@ class MaterielViewSet(viewsets.ModelViewSet):
         instance.refresh_from_db()
 
         # ----------------------------------------------------
-        # AUCUNE PROPAGATION DU STATUT AUX ENFANTS
+        # AUCUNE PROPAGATION DU STATUT
         # ----------------------------------------------------
 
         serializer = MaterielSerializer(
@@ -419,7 +393,7 @@ class MaterielViewSet(viewsets.ModelViewSet):
         )
 
     # ========================================================
-    # PARTIAL UPDATE
+    # PARTIAL UPDATE PARENT
     # ========================================================
 
     def partial_update(
@@ -431,10 +405,15 @@ class MaterielViewSet(viewsets.ModelViewSet):
         """
         PATCH d'un matériel parent.
 
-        Un enfant ne peut pas être modifié directement.
+        Les équipements enfants utilisent leurs propres
+        endpoints de modification.
         """
 
         instance = self.get_object()
+
+        # ----------------------------------------------------
+        # INTERDIRE PATCH DIRECT D'UN ENFANT
+        # ----------------------------------------------------
 
         if instance.kit_parent_id:
 
@@ -448,6 +427,10 @@ class MaterielViewSet(viewsets.ModelViewSet):
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
+
+        # ----------------------------------------------------
+        # PATCH DU PARENT
+        # ----------------------------------------------------
 
         response = super().partial_update(
             request,
@@ -470,7 +453,388 @@ class MaterielViewSet(viewsets.ModelViewSet):
         )
 
     # ========================================================
-    # DELETE
+    # MODIFIER UN EQUIPEMENT DU KIT
+    # ========================================================
+
+    @transaction.atomic
+    @action(
+        detail=True,
+        methods=["patch"],
+        url_path=(
+            r"modifier-equipement/"
+            r"(?P<equipment_id>[^/.]+)"
+        ),
+    )
+    def modifier_equipement(
+        self,
+        request,
+        pk=None,
+        equipment_id=None,
+    ):
+        """
+        Modifie un équipement appartenant à un kit.
+
+        URL :
+
+            PATCH
+            /api/materials/<parent_id>/
+            modifier-equipement/<equipment_id>/
+
+        Exemple :
+
+            PATCH
+            /api/materials/15/
+            modifier-equipement/21/
+
+        Le matériel 15 est le parent.
+        Le matériel 21 est son équipement.
+
+        Cette route permet :
+            - nom
+            - catégorie
+            - marque
+            - modèle
+            - numéro de série
+            - état
+            - photo
+        """
+
+        # ----------------------------------------------------
+        # RECUPERER LE PARENT
+        # ----------------------------------------------------
+
+        parent = get_object_or_404(
+            Materiel.objects.select_related(
+                "categorie"
+            ),
+            pk=pk,
+        )
+
+        # ----------------------------------------------------
+        # LE PARENT DOIT ETRE UN VRAI PARENT
+        # ----------------------------------------------------
+
+        if parent.kit_parent_id:
+
+            return Response(
+                {
+                    "detail": (
+                        "Le matériel sélectionné "
+                        "n'est pas un matériel parent."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # ----------------------------------------------------
+        # RECUPERER L'ENFANT
+        #
+        # IMPORTANT :
+        # on vérifie que l'enfant appartient
+        # réellement à CE parent.
+        # ----------------------------------------------------
+
+        equipment = get_object_or_404(
+            Materiel.objects.select_related(
+                "categorie",
+                "kit_parent",
+            ),
+            pk=equipment_id,
+            kit_parent=parent,
+        )
+
+        # ----------------------------------------------------
+        # COPIE DES DONNEES
+        # ----------------------------------------------------
+
+        data = request.data.copy()
+
+        # ----------------------------------------------------
+        # EMPECHER LE CHANGEMENT DE PARENT
+        # ----------------------------------------------------
+
+        data["kit_parent"] = str(
+            parent.pk
+        )
+
+        # ----------------------------------------------------
+        # SUPPRESSION EXPLICITE DE LA PHOTO
+        #
+        # Frontend :
+        #
+        #     remove_photo=true
+        #
+        # Si true :
+        #     suppression du fichier photo.
+        # ----------------------------------------------------
+
+        remove_photo = (
+            str(
+                data.get(
+                    "remove_photo",
+                    ""
+                )
+            ).lower()
+            in {
+                "1",
+                "true",
+                "yes",
+                "on",
+            }
+        )
+
+        # Ne pas envoyer remove_photo au serializer.
+        data.pop(
+            "remove_photo",
+            None,
+        )
+
+        # ----------------------------------------------------
+        # SI SUPPRESSION PHOTO
+        # ----------------------------------------------------
+
+        if remove_photo:
+
+            if equipment.photo:
+
+                equipment.photo.delete(
+                    save=False
+                )
+
+            data.pop(
+                "photo",
+                None,
+            )
+
+            equipment.photo = None
+
+        # ----------------------------------------------------
+        # SERIALIZER
+        # ----------------------------------------------------
+
+        serializer = MaterielCreateSerializer(
+            equipment,
+            data=data,
+            partial=True,
+            context={
+                "request": request,
+            },
+        )
+
+        serializer.is_valid(
+            raise_exception=True
+        )
+
+        # ----------------------------------------------------
+        # SAUVEGARDE
+        # ----------------------------------------------------
+
+        equipment = serializer.save()
+
+        # ----------------------------------------------------
+        # REPONSE COMPLETE
+        # ----------------------------------------------------
+
+        output = MaterielSerializer(
+            equipment,
+            context={
+                "request": request,
+            },
+        )
+
+        return Response(
+            output.data,
+            status=status.HTTP_200_OK,
+        )
+
+    # ========================================================
+    # AJOUTER UN EQUIPEMENT AU KIT
+    # ========================================================
+
+    @transaction.atomic
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="ajouter-equipement",
+    )
+    def ajouter_equipement(
+        self,
+        request,
+        pk=None,
+    ):
+        """
+        Ajoute un nouvel équipement à un kit existant.
+
+        URL :
+
+            POST
+            /api/materials/<parent_id>/
+            ajouter-equipement/
+
+        Exemple :
+
+            POST
+            /api/materials/15/
+            ajouter-equipement/
+
+        Le champ kit_parent envoyé par le frontend
+        est automatiquement remplacé par le parent
+        sélectionné dans l'URL.
+        """
+
+        # ----------------------------------------------------
+        # RECUPERER LE PARENT
+        # ----------------------------------------------------
+
+        parent = get_object_or_404(
+            Materiel.objects.select_related(
+                "categorie"
+            ),
+            pk=pk,
+        )
+
+        # ----------------------------------------------------
+        # VERIFIER QUE C'EST BIEN UN PARENT
+        # ----------------------------------------------------
+
+        if parent.kit_parent_id:
+
+            return Response(
+                {
+                    "detail": (
+                        "Le matériel sélectionné "
+                        "n'est pas un matériel parent."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # ----------------------------------------------------
+        # COPIE DES DONNEES
+        # ----------------------------------------------------
+
+        data = request.data.copy()
+
+        # ----------------------------------------------------
+        # FORCER LE PARENT
+        # ----------------------------------------------------
+
+        data["kit_parent"] = str(
+            parent.pk
+        )
+
+        # ----------------------------------------------------
+        # CREATION
+        # ----------------------------------------------------
+
+        serializer = MaterielCreateSerializer(
+            data=data,
+            context={
+                "request": request,
+            },
+        )
+
+        serializer.is_valid(
+            raise_exception=True
+        )
+
+        equipment = serializer.save()
+
+        # ----------------------------------------------------
+        # REPONSE
+        # ----------------------------------------------------
+
+        output = MaterielSerializer(
+            equipment,
+            context={
+                "request": request,
+            },
+        )
+
+        return Response(
+            output.data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    # ========================================================
+    # SUPPRIMER UN EQUIPEMENT DU KIT
+    # ========================================================
+
+    @transaction.atomic
+    @action(
+        detail=True,
+        methods=["delete"],
+        url_path=(
+            r"supprimer-equipement/"
+            r"(?P<equipment_id>[^/.]+)"
+        ),
+    )
+    def supprimer_equipement(
+        self,
+        request,
+        pk=None,
+        equipment_id=None,
+    ):
+
+        # ----------------------------------------------------
+        # RECUPERER LE PARENT
+        # ----------------------------------------------------
+
+        parent = get_object_or_404(
+            Materiel.objects.only(
+                "id",
+                "kit_parent",
+            ),
+            pk=pk,
+        )
+
+        # ----------------------------------------------------
+        # VERIFIER LE PARENT
+        # ----------------------------------------------------
+
+        if parent.kit_parent_id:
+
+            return Response(
+                {
+                    "detail": (
+                        "Le matériel sélectionné "
+                        "n'est pas un matériel parent."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # ----------------------------------------------------
+        # RECUPERER L'ENFANT
+        #
+        # IMPORTANT :
+        # kit_parent=parent garantit que l'on ne peut
+        # pas supprimer un enfant d'un autre kit.
+        # ----------------------------------------------------
+
+        equipment = get_object_or_404(
+            Materiel,
+            pk=equipment_id,
+            kit_parent=parent,
+        )
+
+        # ----------------------------------------------------
+        # SUPPRIMER
+        # ----------------------------------------------------
+
+        equipment.delete()
+
+        return Response(
+            {
+                "detail": (
+                    "Équipement supprimé avec succès."
+                )
+            },
+            status=status.HTTP_204_NO_CONTENT,
+        )
+
+    # ========================================================
+    # DELETE PARENT
     # ========================================================
 
     def destroy(
@@ -479,15 +843,6 @@ class MaterielViewSet(viewsets.ModelViewSet):
         *args,
         **kwargs,
     ):
-        """
-        Suppression d'un matériel parent.
-
-        Un équipement enfant ne peut jamais être supprimé
-        directement.
-
-        Un parent qui possède encore des équipements ne peut
-        pas non plus être supprimé directement.
-        """
 
         instance = self.get_object()
 
@@ -547,8 +902,6 @@ class MaterielViewSet(viewsets.ModelViewSet):
     ):
         """
         Recherche d'un matériel à partir de son QR Code.
-
-        Le QR appartient au matériel.
         """
 
         code = request.query_params.get(
@@ -620,11 +973,6 @@ class MaterielViewSet(viewsets.ModelViewSet):
         request,
         pk=None,
     ):
-        """
-        Historique du matériel parent :
-            - réservations
-            - maintenances
-        """
 
         m = self.get_object()
 
@@ -691,10 +1039,15 @@ class MaintenanceViewSet(
         RolePermission,
     ]
 
-    write_roles = (
-        "admin",
-        "technicien",
-    )
+    permission_map = {
+        "list": "inventory.view_maintenance",
+        "retrieve": "inventory.view_maintenance",
+
+        "create": "inventory.add_maintenance",
+        "update": "inventory.change_maintenance",
+        "partial_update": "inventory.change_maintenance",
+        "destroy": "inventory.delete_maintenance",
+    }
 
     pagination_class = None
 

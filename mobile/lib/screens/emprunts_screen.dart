@@ -1,6 +1,12 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../repositories/emprunt_repository.dart';
+import '../repositories/materiel_repository.dart';
+import '../sync/sync_manager.dart';
+import 'emprunt_detail_screen.dart';
 
 class EmpruntsScreen extends StatefulWidget {
   const EmpruntsScreen({super.key});
@@ -11,1229 +17,1267 @@ class EmpruntsScreen extends StatefulWidget {
 
 class _EmpruntsScreenState extends State<EmpruntsScreen>
     with SingleTickerProviderStateMixin {
-  late TabController _tabController;
+  late final TabController _tabController;
 
-  bool _loading = false;
-  List<dynamic> _emprunts = [];
+  bool _loading = true;
+  bool _saving = false;
+
+  List<Map<String, dynamic>> _emprunts = [];
+  List<Map<String, dynamic>> _materiels = [];
+
+  final TextEditingController _searchController =
+      TextEditingController();
 
   @override
   void initState() {
     super.initState();
 
     _tabController = TabController(
-      length: 3,
+      length: 4,
       vsync: this,
     );
 
-    _loadEmprunts();
+    _load();
   }
 
   @override
   void dispose() {
     _tabController.dispose();
+    _searchController.dispose();
     super.dispose();
   }
 
   // ============================================================
-  // CHARGER LES EMPRUNTS
+  // LOAD
   // ============================================================
 
-  Future<void> _loadEmprunts() async {
-    if (!mounted) return;
-
-    setState(() {
-      _loading = true;
-    });
+  Future<void> _load() async {
+    if (mounted) {
+      setState(() {
+        _loading = true;
+      });
+    }
 
     try {
-      final result = await Api.get(
-        '/emprunts/',
-        cache: false,
-      );
-
-      if (!mounted) return;
-
-      if (result is List) {
-        setState(() {
-          _emprunts = List<dynamic>.from(result);
-        });
-      } else if (result is Map && result['results'] is List) {
-        setState(() {
-          _emprunts = List<dynamic>.from(
-            result['results'] as List,
-          );
-        });
-      } else {
-        setState(() {
-          _emprunts = [];
-        });
-      }
-    } catch (e) {
-      if (!mounted) return;
-
-      final messenger = ScaffoldMessenger.of(context);
-
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            'Erreur lors du chargement des emprunts : $e',
-          ),
-        ),
-      );
-    } finally {
-      if (mounted) {
-        setState(() {
-          _loading = false;
-        });
-      }
-    }
-  }
-
-  // ============================================================
-  // VERIFIER SI LE MATERIEL EST RACINE
-  // ============================================================
-
-  bool _isRootMaterial(Map<String, dynamic> item) {
-    final kitParent = item['kit_parent'];
-
-    if (kitParent == null) {
-      return true;
-    }
-
-    if (kitParent is String && kitParent.trim().isEmpty) {
-      return true;
-    }
-
-    return false;
-  }
-
-  // ============================================================
-  // VERIFIER SI LE MATERIEL EST DISPONIBLE
-  // ============================================================
-
-  bool _isAvailableMaterial(Map<String, dynamic> item) {
-    final statut = item['statut']
-        ?.toString()
-        .trim()
-        .toLowerCase();
-
-    return statut == 'dispo' && _isRootMaterial(item);
-  }
-
-  // ============================================================
-  // NORMALISER LA LISTE DES MATERIELS
-  // ============================================================
-
-  List<Map<String, dynamic>> _normalizeMaterials(dynamic result) {
-    List<dynamic> rawList = [];
-
-    if (result is List) {
-      rawList = result;
-    } else if (result is Map && result['results'] is List) {
-      rawList = result['results'] as List;
-    }
-
-    final materials = <Map<String, dynamic>>[];
-
-    for (final item in rawList) {
-      if (item is! Map) {
-        continue;
-      }
-
-      final material = Map<String, dynamic>.from(item);
-
       // ========================================================
-      // IMPORTANT :
-      // seuls les matériels racines et disponibles sont acceptés
+      // 1. LECTURE SQLITE IMMÉDIATE
       // ========================================================
 
-      if (!_isAvailableMaterial(material)) {
-        continue;
-      }
+      final localEmprunts =
+          await EmpruntRepository.instance.getLocal();
 
-      materials.add(material);
-    }
-
-    // Tri alphabétique
-    materials.sort((a, b) {
-      final nameA = (a['nom'] ?? '').toString().toLowerCase();
-      final nameB = (b['nom'] ?? '').toString().toLowerCase();
-
-      return nameA.compareTo(nameB);
-    });
-
-    return materials;
-  }
-
-  // ============================================================
-  // CREER UN EMPRUNT
-  // ============================================================
-
-  Future<void> _create() async {
-    try {
-      final result = await Api.get(
-        '/materiels/',
-        cache: false,
+      final localMateriels =
+          await MaterielRepository.instance.getLocal(
+        includeDeleted: false,
       );
 
-      final materials = _normalizeMaterials(result);
-
-      if (!mounted) return;
-
-      if (materials.isEmpty) {
-        final messenger = ScaffoldMessenger.of(context);
-
-        messenger.showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Aucun matériel autonome disponible pour un emprunt.',
-            ),
-          ),
-        );
-
+      if (!mounted) {
         return;
       }
 
-      await _showCreateDialog(materials);
-    } catch (e) {
-      if (!mounted) return;
-
-      final messenger = ScaffoldMessenger.of(context);
-
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            'Impossible de charger les matériels : $e',
-          ),
-        ),
-      );
-    }
-  }
-
-  // ============================================================
-  // DIALOG NOUVEL EMPRUNT
-  // ============================================================
-
-  Future<void> _showCreateDialog(
-    List<Map<String, dynamic>> materials,
-  ) async {
-    Map<String, dynamic>? selectedMaterial;
-
-    final motifController = TextEditingController();
-    final montantController = TextEditingController();
-    final notesController = TextEditingController();
-
-    DateTime? dateDepart;
-    DateTime? dateRetour;
-
-    try {
-      await showDialog<void>(
-        context: context,
-        builder: (dialogContext) {
-          return StatefulBuilder(
-            builder: (
-              context,
-              setDialogState,
-            ) {
-              return AlertDialog(
-                title: const Text(
-                  'Nouvel emprunt',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                content: SizedBox(
-                  width: 520,
-                  child: SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        // ==================================================
-                        // MATERIEL
-                        // ==================================================
-
-                        DropdownButtonFormField<
-                            Map<String, dynamic>>(
-                          initialValue: selectedMaterial,
-                          isExpanded: true,
-                          decoration: const InputDecoration(
-                            labelText: 'Matériel',
-                            border: OutlineInputBorder(),
-                            prefixIcon: Icon(
-                              Icons.inventory_2_outlined,
-                            ),
-                          ),
-                          items: materials.map((material) {
-                            final nom =
-                                (material['nom'] ?? 'Matériel')
-                                    .toString();
-
-                            final marque =
-                                (material['marque'] ?? '')
-                                    .toString()
-                                    .trim();
-
-                            final modele =
-                                (material['modele'] ?? '')
-                                    .toString()
-                                    .trim();
-
-                            String label = nom;
-
-                            if (marque.isNotEmpty) {
-                              label += ' — $marque';
-                            }
-
-                            if (modele.isNotEmpty &&
-                                modele != marque) {
-                              label += ' $modele';
-                            }
-
-                            return DropdownMenuItem<
-                                Map<String, dynamic>>(
-                              value: material,
-                              child: Text(
-                                label,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            );
-                          }).toList(),
-                          onChanged: (value) {
-                            setDialogState(() {
-                              selectedMaterial = value;
-                            });
-                          },
-                        ),
-
-                        const SizedBox(height: 16),
-
-                        // ==================================================
-                        // MOTIF
-                        // ==================================================
-
-                        TextField(
-                          controller: motifController,
-                          decoration: const InputDecoration(
-                            labelText: 'Motif',
-                            border: OutlineInputBorder(),
-                            prefixIcon: Icon(
-                              Icons.description_outlined,
-                            ),
-                          ),
-                          maxLines: 2,
-                        ),
-
-                        const SizedBox(height: 16),
-
-                        // ==================================================
-                        // DATE DEPART
-                        // ==================================================
-
-                        InkWell(
-                          onTap: () async {
-                            final now = DateTime.now();
-
-                            final picked = await showDatePicker(
-                              context: context,
-                              initialDate: dateDepart ?? now,
-                              firstDate: DateTime(2020),
-                              lastDate: DateTime(2100),
-                            );
-
-                            if (!context.mounted || picked == null) {
-                              return;
-                            }
-
-                            setDialogState(() {
-                              dateDepart = DateTime(
-                                picked.year,
-                                picked.month,
-                                picked.day,
-                                8,
-                                0,
-                              );
-
-                              if (dateRetour != null &&
-                                  dateRetour!.isBefore(
-                                    dateDepart!,
-                                  )) {
-                                dateRetour = null;
-                              }
-                            });
-                          },
-                          child: InputDecorator(
-                            decoration: const InputDecoration(
-                              labelText: 'Date de départ',
-                              border: OutlineInputBorder(),
-                              prefixIcon: Icon(
-                                Icons.calendar_today_outlined,
-                              ),
-                            ),
-                            child: Text(
-                              dateDepart == null
-                                  ? 'Sélectionner une date'
-                                  : _formatDate(dateDepart!),
-                            ),
-                          ),
-                        ),
-
-                        const SizedBox(height: 16),
-
-                        // ==================================================
-                        // DATE RETOUR
-                        // ==================================================
-
-                        InkWell(
-                          onTap: () async {
-                            final initial =
-                                dateRetour ??
-                                dateDepart ??
-                                DateTime.now();
-
-                            final firstDate =
-                                dateDepart ?? DateTime(2020);
-
-                            final picked = await showDatePicker(
-                              context: context,
-                              initialDate: initial,
-                              firstDate: firstDate,
-                              lastDate: DateTime(2100),
-                            );
-
-                            if (!context.mounted || picked == null) {
-                              return;
-                            }
-
-                            setDialogState(() {
-                              dateRetour = DateTime(
-                                picked.year,
-                                picked.month,
-                                picked.day,
-                                18,
-                                0,
-                              );
-                            });
-                          },
-                          child: InputDecorator(
-                            decoration: const InputDecoration(
-                              labelText: 'Date de retour prévue',
-                              border: OutlineInputBorder(),
-                              prefixIcon: Icon(
-                                Icons.event_available_outlined,
-                              ),
-                            ),
-                            child: Text(
-                              dateRetour == null
-                                  ? 'Sélectionner une date'
-                                  : _formatDate(dateRetour!),
-                            ),
-                          ),
-                        ),
-
-                        const SizedBox(height: 16),
-
-                        // ==================================================
-                        // MONTANT
-                        // ==================================================
-
-                        TextField(
-                          controller: montantController,
-                          keyboardType:
-                              const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          decoration: const InputDecoration(
-                            labelText: 'Montant',
-                            border: OutlineInputBorder(),
-                            prefixIcon: Icon(
-                              Icons.payments_outlined,
-                            ),
-                          ),
-                        ),
-
-                        const SizedBox(height: 16),
-
-                        // ==================================================
-                        // NOTES
-                        // ==================================================
-
-                        TextField(
-                          controller: notesController,
-                          decoration: const InputDecoration(
-                            labelText: 'Notes',
-                            border: OutlineInputBorder(),
-                            prefixIcon: Icon(
-                              Icons.notes_outlined,
-                            ),
-                          ),
-                          maxLines: 3,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () {
-                      Navigator.of(dialogContext).pop();
-                    },
-                    child: const Text(
-                      'Annuler',
-                    ),
-                  ),
-
-                  // ======================================================
-                  // CREER
-                  // ======================================================
-
-                  FilledButton.icon(
-                    icon: const Icon(
-                      Icons.add,
-                    ),
-                    label: const Text(
-                      'Créer',
-                    ),
-                    onPressed: () async {
-                      // ================================================
-                      // VALIDATION MATERIEL
-                      // ================================================
-
-                      if (selectedMaterial == null) {
-                        if (!context.mounted) return;
-
-                        final messenger =
-                            ScaffoldMessenger.of(context);
-
-                        messenger.showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'Veuillez sélectionner un matériel.',
-                            ),
-                          ),
-                        );
-
-                        return;
-                      }
-
-                      // ================================================
-                      // VALIDATION DATE DEPART
-                      // ================================================
-
-                      if (dateDepart == null) {
-                        if (!context.mounted) return;
-
-                        final messenger =
-                            ScaffoldMessenger.of(context);
-
-                        messenger.showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'Veuillez sélectionner la date de départ.',
-                            ),
-                          ),
-                        );
-
-                        return;
-                      }
-
-                      // ================================================
-                      // VALIDATION DATE RETOUR
-                      // ================================================
-
-                      if (dateRetour == null) {
-                        if (!context.mounted) return;
-
-                        final messenger =
-                            ScaffoldMessenger.of(context);
-
-                        messenger.showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'Veuillez sélectionner la date de retour.',
-                            ),
-                          ),
-                        );
-
-                        return;
-                      }
-
-                      // ================================================
-                      // VALIDATION PERIODE
-                      // ================================================
-
-                      if (!dateRetour!.isAfter(dateDepart!)) {
-                        if (!context.mounted) return;
-
-                        final messenger =
-                            ScaffoldMessenger.of(context);
-
-                        messenger.showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'La date de retour doit être après la date de départ.',
-                            ),
-                          ),
-                        );
-
-                        return;
-                      }
-
-                      final material = selectedMaterial!;
-
-                      // ================================================
-                      // DOUBLE VERIFICATION KIT PARENT
-                      // ================================================
-
-                      if (!_isRootMaterial(material)) {
-                        if (!context.mounted) return;
-
-                        final messenger =
-                            ScaffoldMessenger.of(context);
-
-                        messenger.showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'Cet équipement appartient déjà à un kit-parent et ne peut pas être emprunté séparément.',
-                            ),
-                          ),
-                        );
-
-                        return;
-                      }
-
-                      // ================================================
-                      // DOUBLE VERIFICATION STATUT
-                      // ================================================
-
-                      final statut = material['statut']
-                          ?.toString()
-                          .trim()
-                          .toLowerCase();
-
-                      if (statut != 'dispo') {
-                        if (!context.mounted) return;
-
-                        final messenger =
-                            ScaffoldMessenger.of(context);
-
-                        messenger.showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'Ce matériel n’est plus disponible.',
-                            ),
-                          ),
-                        );
-
-                        return;
-                      }
-
-                      // ================================================
-                      // PAYLOAD
-                      // ================================================
-
-                      final payload = <String, dynamic>{
-                        'materiel': material['id'],
-                        'motif': motifController.text.trim(),
-                        'date_depart_prevue':
-                            dateDepart!.toIso8601String(),
-                        'date_retour_prevue':
-                            dateRetour!.toIso8601String(),
-                      };
-
-                      final montant =
-                          montantController.text.trim();
-
-                      if (montant.isNotEmpty) {
-                        payload['montant'] = montant;
-                      }
-
-                      final notes =
-                          notesController.text.trim();
-
-                      if (notes.isNotEmpty) {
-                        payload['notes'] = notes;
-                      }
-
-                      // ================================================
-                      // MESSAGE DU DIALOG
-                      // ================================================
-
-                      final messenger =
-                          ScaffoldMessenger.of(context);
-
-                      try {
-                        await Api.post(
-                          '/emprunts/',
-                          payload,
-                        );
-
-                        if (!dialogContext.mounted) {
-                          return;
-                        }
-
-                        Navigator.of(dialogContext).pop();
-
-                        await _loadEmprunts();
-
-                        if (!mounted) return;
-
-                        messenger.showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'Emprunt créé avec succès.',
-                            ),
-                          ),
-                        );
-                      } catch (e) {
-                        if (!dialogContext.mounted) {
-                          return;
-                        }
-
-                        messenger.showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              'Erreur lors de la création de l’emprunt : $e',
-                            ),
-                          ),
-                        );
-                      }
-                    },
-                  ),
-                ],
-              );
-            },
-          );
-        },
-      );
-    } finally {
-      motifController.dispose();
-      montantController.dispose();
-      notesController.dispose();
-    }
-  }
-
-  // ============================================================
-  // RETOURNER UN EMPRUNT
-  // ============================================================
-
-  Future<void> _retourner(
-    Map<String, dynamic> emprunt,
-  ) async {
-    final id = emprunt['id'];
-
-    if (id == null) {
-      return;
-    }
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text(
-            'Retour du matériel',
-          ),
-          content: const Text(
-            'Confirmer le retour de ce matériel ?',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.of(dialogContext).pop(false);
-              },
-              child: const Text(
-                'Annuler',
-              ),
-            ),
-            FilledButton(
-              onPressed: () {
-                Navigator.of(dialogContext).pop(true);
-              },
-              child: const Text(
-                'Confirmer',
-              ),
-            ),
-          ],
+      setState(() {
+        _emprunts = _normalizeLocalEmprunts(
+          localEmprunts,
         );
-      },
-    );
 
-    if (confirmed != true) {
-      return;
-    }
+        _materiels = _normalizeLocalMateriels(
+          localMateriels,
+        );
 
-    try {
-      await Api.post(
-        '/emprunts/$id/return/',
-        {},
-      );
+        _loading = false;
+      });
 
-      if (!mounted) return;
+      // ========================================================
+      // 2. SYNCHRONISATION
+      // ========================================================
 
-      await _loadEmprunts();
-
-      if (!mounted) return;
-
-      final messenger = ScaffoldMessenger.of(context);
-
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Matériel retourné avec succès.',
-          ),
-        ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-
-      final messenger = ScaffoldMessenger.of(context);
-
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            'Erreur lors du retour : $e',
-          ),
-        ),
-      );
-    }
-  }
-
-  // ============================================================
-  // FILTRER LES EMPRUNTS
-  // ============================================================
-
-  List<dynamic> _filterEmprunts(
-    int tabIndex,
-  ) {
-    if (tabIndex == 0) {
-      return _emprunts.where((item) {
-        if (item is! Map) {
-          return false;
-        }
-
-        final status = item['statut']
-            ?.toString()
-            .trim()
-            .toLowerCase();
-
-        return status == 'planifie' ||
-            status == 'en_cours';
-      }).toList();
-    }
-
-    if (tabIndex == 1) {
-      return _emprunts.where((item) {
-        if (item is! Map) {
-          return false;
-        }
-
-        final status = item['statut']
-            ?.toString()
-            .trim()
-            .toLowerCase();
-
-        return status == 'en_retard';
-      }).toList();
-    }
-
-    return _emprunts.where((item) {
-      if (item is! Map) {
-        return false;
+      try {
+        await SyncManager.instance.sync();
+      } catch (_) {
+        // Offline ou serveur indisponible.
       }
 
-      final status = item['statut']
-          ?.toString()
-          .trim()
-          .toLowerCase();
+      // ========================================================
+      // 3. RELECTURE SQLITE
+      // ========================================================
 
-      return status == 'retourne' ||
-          status == 'annule';
+      final refreshedEmprunts =
+          await EmpruntRepository.instance.getLocal();
+
+      final refreshedMateriels =
+          await MaterielRepository.instance.getLocal(
+        includeDeleted: false,
+      );
+
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _emprunts = _normalizeLocalEmprunts(
+          refreshedEmprunts,
+        );
+
+        _materiels = _normalizeLocalMateriels(
+          refreshedMateriels,
+        );
+
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _loading = false;
+      });
+
+      if (_emprunts.isEmpty) {
+        _showError(
+          'Impossible de charger les emprunts.',
+        );
+      }
+    }
+  }
+
+  // ============================================================
+  // NORMALISATION EMPRENTS LOCAUX
+  // ============================================================
+
+  List<Map<String, dynamic>> _normalizeLocalEmprunts(
+    List<Map<String, dynamic>> items,
+  ) {
+    return items.map((item) {
+      final data = <String, dynamic>{
+        ...item,
+      };
+
+      Map<String, dynamic> decodedData = {};
+
+      final raw = item['donnees'];
+
+      if (raw is String && raw.trim().isNotEmpty) {
+        try {
+          final decoded = jsonDecode(raw);
+
+          if (decoded is Map) {
+            decodedData = Map<String, dynamic>.from(
+              decoded,
+            );
+          }
+        } catch (_) {
+          decodedData = {};
+        }
+      } else if (raw is Map) {
+        decodedData = Map<String, dynamic>.from(
+          raw,
+        );
+      }
+
+      // --------------------------------------------------------
+      // ID
+      // --------------------------------------------------------
+
+      final serverId = item['server_id'];
+
+      if (serverId != null) {
+        data['id'] = serverId;
+      } else if (data['id'] == null &&
+          decodedData['id'] != null) {
+        data['id'] = decodedData['id'];
+      }
+
+      // --------------------------------------------------------
+      // MATERIEL
+      // --------------------------------------------------------
+
+      final materielId =
+          item['materiel'] ??
+          item['materiel_id'] ??
+          decodedData['materiel_id'] ??
+          decodedData['materiel'];
+
+      if (materielId != null) {
+        if (materielId is Map) {
+          data['materiel_id'] =
+              materielId['id'];
+        } else {
+          data['materiel_id'] =
+              materielId;
+        }
+      }
+
+      if (item['materiel'] != null) {
+        data['materiel'] =
+            item['materiel'];
+      } else if (decodedData['materiel'] != null) {
+        data['materiel'] =
+            decodedData['materiel'];
+      }
+
+      data['materiel_nom'] =
+          _firstNonEmptyValue([
+        item['materiel_nom'],
+        decodedData['materiel_nom'],
+        decodedData['material_name'],
+      ]);
+
+      // --------------------------------------------------------
+      // EMPRUNTEUR
+      // --------------------------------------------------------
+
+      data['nom_emprunteur'] =
+          _firstNonEmptyValue([
+        item['nom_emprunteur'],
+        decodedData['nom_emprunteur'],
+      ]);
+
+      // --------------------------------------------------------
+      // AUTRES CHAMPS
+      // --------------------------------------------------------
+
+      data['motif'] =
+          _firstNonEmptyValue([
+        item['motif'],
+        decodedData['motif'],
+      ]);
+
+      data['date_depart_prevue'] =
+          _firstNonEmptyValue([
+        item['date_depart_prevue'],
+        decodedData['date_depart_prevue'],
+      ]);
+
+      data['date_retour_prevue'] =
+          _firstNonEmptyValue([
+        item['date_retour_prevue'],
+        decodedData['date_retour_prevue'],
+      ]);
+
+      // --------------------------------------------------------
+      // DATE SORTIE
+      // --------------------------------------------------------
+
+      final dateSortieReelle =
+          _firstNonEmptyValue([
+        item['date_sortie_reelle'],
+        item['date_sortie'],
+        decodedData['date_sortie_reelle'],
+        decodedData['date_sortie'],
+      ]);
+
+      data['date_sortie'] =
+          dateSortieReelle;
+
+      data['date_sortie_reelle'] =
+          dateSortieReelle;
+
+      // --------------------------------------------------------
+      // DATE RETOUR
+      // --------------------------------------------------------
+
+      final dateRetourReelle =
+          _firstNonEmptyValue([
+        item['date_retour_reelle'],
+        item['date_retour'],
+        decodedData['date_retour_reelle'],
+        decodedData['date_retour'],
+      ]);
+
+      data['date_retour'] =
+          dateRetourReelle;
+
+      data['date_retour_reelle'] =
+          dateRetourReelle;
+
+      // --------------------------------------------------------
+      // MONTANT
+      // --------------------------------------------------------
+
+      data['montant'] =
+          item['montant'] ??
+          decodedData['montant'];
+
+      // --------------------------------------------------------
+      // NOTES
+      // --------------------------------------------------------
+
+      data['notes'] =
+          _firstNonEmptyValue([
+        item['notes'],
+        decodedData['notes'],
+      ]);
+
+      // --------------------------------------------------------
+      // STATUT
+      // --------------------------------------------------------
+
+      data['statut'] =
+          _firstNonEmptyValue([
+        item['statut'],
+        decodedData['statut'],
+      ]);
+
+      // --------------------------------------------------------
+      // ETAT RETOUR
+      // --------------------------------------------------------
+
+      data['etat_retour'] =
+          _firstNonEmptyValue([
+        item['etat_retour'],
+        decodedData['etat_retour'],
+      ]);
+
+      // --------------------------------------------------------
+      // SYNC STATUS
+      // --------------------------------------------------------
+
+      data['sync_status'] =
+          item['sync_status'] ??
+          decodedData['sync_status'];
+
+      // --------------------------------------------------------
+      // DONNEES FINALES
+      // --------------------------------------------------------
+
+      final merged = <String, dynamic>{
+        ...decodedData,
+        ...data,
+      };
+
+      merged['date_sortie'] =
+          dateSortieReelle;
+
+      merged['date_sortie_reelle'] =
+          dateSortieReelle;
+
+      merged['date_retour'] =
+          dateRetourReelle;
+
+      merged['date_retour_reelle'] =
+          dateRetourReelle;
+
+      merged['id'] =
+          data['id'] ??
+          decodedData['id'];
+
+      merged['server_id'] =
+          data['server_id'] ??
+          decodedData['server_id'];
+
+      merged['local_id'] =
+          data['local_id'] ??
+          decodedData['local_id'];
+
+      return merged;
     }).toList();
   }
 
   // ============================================================
-  // FORMAT DATE
+  // FIRST NON EMPTY
   // ============================================================
 
-  String _formatDate(
-    DateTime date,
+  dynamic _firstNonEmptyValue(
+    List<dynamic> values,
   ) {
-    final day =
-        date.day.toString().padLeft(2, '0');
+    for (final value in values) {
+      if (value == null) {
+        continue;
+      }
 
-    final month =
-        date.month.toString().padLeft(2, '0');
+      if (value is String) {
+        if (value.trim().isNotEmpty) {
+          return value;
+        }
 
-    final year =
-        date.year.toString();
+        continue;
+      }
 
-    return '$day/$month/$year';
+      return value;
+    }
+
+    return null;
   }
+
+  // ============================================================
+  // NORMALISATION MATERIELS
+  // ============================================================
+
+  List<Map<String, dynamic>> _normalizeLocalMateriels(
+    List<Map<String, dynamic>> items,
+  ) {
+    return items.map((item) {
+      final data = <String, dynamic>{
+        ...item,
+      };
+
+      final serverId = item['server_id'];
+
+      if (serverId != null) {
+        data['id'] = serverId;
+      }
+
+      data['kit_parent'] =
+          item['kit_parent'];
+
+      data['statut'] =
+          item['statut'];
+
+      data['qr_code'] =
+          item['qr_code'];
+
+      return data;
+    }).toList();
+  }
+
+  // ============================================================
+  // HELPERS
+  // ============================================================
+
+  String _stringValue(
+    dynamic value,
+  ) {
+    return value?.toString().trim() ?? '';
+  }
+
+  String _borrowerName(
+    Map<String, dynamic> emprunt,
+  ) {
+    final direct = _stringValue(
+      emprunt['nom_emprunteur'],
+    );
+
+    if (direct.isNotEmpty) {
+      return direct;
+    }
+
+    final emprunteur =
+        emprunt['emprunteur'];
+
+    if (emprunteur is Map) {
+      final nom = _stringValue(
+        emprunteur['nom'],
+      );
+
+      if (nom.isNotEmpty) {
+        return nom;
+      }
+
+      final name = _stringValue(
+        emprunteur['name'],
+      );
+
+      if (name.isNotEmpty) {
+        return name;
+      }
+
+      final username = _stringValue(
+        emprunteur['username'],
+      );
+
+      if (username.isNotEmpty) {
+        return username;
+      }
+
+      final fullName = _stringValue(
+        emprunteur['full_name'],
+      );
+
+      if (fullName.isNotEmpty) {
+        return fullName;
+      }
+    }
+
+    return 'Emprunteur inconnu';
+  }
+
+  String _materialName(
+    Map<String, dynamic> emprunt,
+  ) {
+    final materiel =
+        emprunt['materiel'];
+
+    if (materiel is Map) {
+      final nom = _stringValue(
+        materiel['nom'],
+      );
+
+      if (nom.isNotEmpty) {
+        return nom;
+      }
+
+      final name = _stringValue(
+        materiel['name'],
+      );
+
+      if (name.isNotEmpty) {
+        return name;
+      }
+    }
+
+    final direct = _stringValue(
+      emprunt['materiel_nom'],
+    );
+
+    if (direct.isNotEmpty) {
+      return direct;
+    }
+
+    final materialName = _stringValue(
+      emprunt['material_name'],
+    );
+
+    if (materialName.isNotEmpty) {
+      return materialName;
+    }
+
+    return 'Matériel inconnu';
+  }
+
+  String _statut(
+    Map<String, dynamic> emprunt,
+  ) {
+    return _stringValue(
+      emprunt['statut'],
+    ).toLowerCase();
+  }
+
+  String _statutLabel(
+    String statut,
+  ) {
+    switch (statut) {
+      case 'planifie':
+      case 'planifiee':
+      case 'planifiée':
+        return 'Planifié';
+
+      case 'en_cours':
+      case 'encours':
+        return 'En cours';
+
+      case 'en_retard':
+      case 'retard':
+        return 'En retard';
+
+      case 'retourne':
+      case 'retournee':
+      case 'retourné':
+      case 'retournée':
+        return 'Retourné';
+
+      case 'annule':
+      case 'annulee':
+      case 'annulée':
+        return 'Annulé';
+
+      default:
+        return statut.isEmpty
+            ? 'Inconnu'
+            : statut;
+    }
+  }
+
+  Color _statutColor(
+    String statut,
+    BuildContext context,
+  ) {
+    final scheme =
+        Theme.of(context).colorScheme;
+
+    switch (statut) {
+      case 'planifie':
+      case 'planifiee':
+      case 'planifiée':
+        return scheme.primary;
+
+      case 'en_cours':
+      case 'encours':
+        return Colors.orange;
+
+      case 'en_retard':
+      case 'retard':
+        return Colors.red;
+
+      case 'retourne':
+      case 'retournee':
+      case 'retourné':
+      case 'retournée':
+        return Colors.green;
+
+      case 'annule':
+      case 'annulee':
+      case 'annulée':
+        return Colors.grey;
+
+      default:
+        return scheme.outline;
+    }
+  }
+
+  // ============================================================
+  // DATE
+  // ============================================================
 
   String _formatApiDate(
     dynamic value,
   ) {
     if (value == null) {
-      return '-';
+      return '—';
+    }
+
+    final raw =
+        value.toString().trim();
+
+    if (raw.isEmpty ||
+        raw == 'null') {
+      return '—';
     }
 
     try {
-      final date = DateTime.parse(
-        value.toString(),
-      );
+      final date =
+          DateTime.parse(raw).toLocal();
 
-      return _formatDate(date);
+      String two(int value) {
+        return value
+            .toString()
+            .padLeft(2, '0');
+      }
+
+      return '${two(date.day)}/${two(date.month)}/${date.year}'
+          ' à ${two(date.hour)}:${two(date.minute)}';
     } catch (_) {
-      return value.toString();
+      return raw;
     }
   }
 
   // ============================================================
-  // NOM DU MATERIEL
+  // FILTER
   // ============================================================
 
-  String _materialName(
-    Map item,
-  ) {
-    final material = item['materiel'];
+  List<Map<String, dynamic>>
+      _filteredEmprunts() {
+    final tab =
+        _tabController.index;
 
-    if (material is Map) {
-      final nom =
-          material['nom']?.toString() ??
-          'Matériel';
+    final search =
+        _searchController.text
+            .trim()
+            .toLowerCase();
 
-      final marque =
-          material['marque']
-                  ?.toString()
-                  .trim() ??
-              '';
+    return _emprunts.where((emprunt) {
+      final statut =
+          _statut(emprunt);
 
-      final modele =
-          material['modele']
-                  ?.toString()
-                  .trim() ??
-              '';
+      bool statusMatch;
 
-      String result = nom;
-
-      if (marque.isNotEmpty) {
-        result += ' — $marque';
-      }
-
-      if (modele.isNotEmpty &&
-          modele != marque) {
-        result += ' $modele';
-      }
-
-      return result;
-    }
-
-    return material?.toString() ??
-        'Matériel';
-  }
-
-  // ============================================================
-  // CARD EMPRUNT
-  // ============================================================
-
-  Widget _buildEmpruntCard(
-    Map<String, dynamic> emprunt,
-  ) {
-    final statut =
-        emprunt['statut'];
-
-    final status =
-        statut?.toString().trim().toLowerCase();
-
-    final materialName =
-        _materialName(emprunt);
-
-    final utilisateur =
-        emprunt['utilisateur'];
-
-    String userName = '-';
-
-    if (utilisateur is Map) {
-      final firstName =
-          utilisateur['first_name']
-                  ?.toString()
-                  .trim() ??
-              '';
-
-      final lastName =
-          utilisateur['last_name']
-                  ?.toString()
-                  .trim() ??
-              '';
-
-      final username =
-          utilisateur['username']
-                  ?.toString()
-                  .trim() ??
-              '';
-
-      userName =
-          '$firstName $lastName'.trim();
-
-      if (userName.isEmpty) {
-        userName = username;
-      }
-    } else if (utilisateur != null) {
-      userName = utilisateur.toString();
-    }
-
-    return Card(
-      margin: const EdgeInsets.only(
-        bottom: 12,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment:
-              CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(
-                  Icons.inventory_2_outlined,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    materialName,
-                    style: const TextStyle(
-                      fontWeight:
-                          FontWeight.w700,
-                      fontSize: 16,
-                    ),
-                  ),
-                ),
-                _buildStatusChip(
-                  status,
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 12),
-
-            _infoRow(
-              Icons.person_outline,
-              'Utilisateur',
-              userName,
-            ),
-
-            _infoRow(
-              Icons.calendar_today_outlined,
-              'Départ',
-              _formatApiDate(
-                emprunt['date_depart_prevue'],
-              ),
-            ),
-
-            _infoRow(
-              Icons.event_available_outlined,
-              'Retour prévu',
-              _formatApiDate(
-                emprunt['date_retour_prevue'],
-              ),
-            ),
-
-            if (emprunt['motif'] != null &&
-                emprunt['motif']
-                    .toString()
-                    .trim()
-                    .isNotEmpty)
-              _infoRow(
-                Icons.description_outlined,
-                'Motif',
-                emprunt['motif'].toString(),
-              ),
-
-            if (status == 'en_cours' ||
-                status == 'en_retard' ||
-                status == 'planifie')
-              Align(
-                alignment:
-                    Alignment.centerRight,
-                child: FilledButton.icon(
-                  onPressed: () {
-                    _retourner(emprunt);
-                  },
-                  icon: const Icon(
-                    Icons.assignment_return_outlined,
-                  ),
-                  label: const Text(
-                    'Retourner',
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // ============================================================
-  // STATUS CHIP
-  // ============================================================
-
-  Widget _buildStatusChip(
-    String? status,
-  ) {
-    String label;
-
-    switch (status) {
-      case 'planifie':
-        label = 'Planifié';
-        break;
-
-      case 'en_cours':
-        label = 'En cours';
-        break;
-
-      case 'en_retard':
-        label = 'En retard';
-        break;
-
-      case 'retourne':
-        label = 'Retourné';
-        break;
-
-      case 'annule':
-        label = 'Annulé';
-        break;
-
-      default:
-        label = 'Inconnu';
-    }
-
-    return Chip(
-      label: Text(
-        label,
-        style: const TextStyle(
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-    );
-  }
-
-  // ============================================================
-  // LIGNE INFORMATION
-  // ============================================================
-
-  Widget _infoRow(
-    IconData icon,
-    String label,
-    String value,
-  ) {
-    return Padding(
-      padding: const EdgeInsets.only(
-        bottom: 8,
-      ),
-      child: Row(
-        crossAxisAlignment:
-            CrossAxisAlignment.start,
-        children: [
-          Icon(
-            icon,
-            size: 18,
-          ),
-          const SizedBox(width: 8),
-          Text(
-            '$label : ',
-            style: const TextStyle(
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          Expanded(
-            child: Text(
-              value,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ============================================================
-  // LISTE DES EMPRUNTS
-  // ============================================================
-
-  Widget _buildList(
-    int tabIndex,
-  ) {
-    final list =
-        _filterEmprunts(tabIndex);
-
-    if (_loading) {
-      return const Center(
-        child: CircularProgressIndicator(),
-      );
-    }
-
-    if (list.isEmpty) {
-      String message;
-
-      switch (tabIndex) {
+      switch (tab) {
         case 0:
-          message =
-              'Aucun emprunt en cours.';
+          statusMatch =
+              statut == 'planifie' ||
+                  statut == 'planifiee' ||
+                  statut == 'planifiée';
           break;
 
         case 1:
-          message =
-              'Aucun emprunt en retard.';
+          statusMatch =
+              statut == 'en_cours' ||
+                  statut == 'encours';
+          break;
+
+        case 2:
+          statusMatch =
+              statut == 'en_retard' ||
+                  statut == 'retard';
+          break;
+
+        case 3:
+          statusMatch =
+              statut == 'retourne' ||
+                  statut == 'retournee' ||
+                  statut == 'retourné' ||
+                  statut == 'retournée' ||
+                  statut == 'annule' ||
+                  statut == 'annulee' ||
+                  statut == 'annulée';
           break;
 
         default:
-          message =
-              'Aucun historique.';
+          statusMatch = true;
       }
 
-      return RefreshIndicator(
-        onRefresh: _loadEmprunts,
-        child: ListView(
-          physics:
-              const AlwaysScrollableScrollPhysics(),
-          children: [
-            SizedBox(
-              height: 400,
-              child: Center(
-                child: Text(
-                  message,
-                  style: TextStyle(
-                    color: Theme.of(context)
-                        .colorScheme
-                        .onSurfaceVariant,
+      if (!statusMatch) {
+        return false;
+      }
+
+      if (search.isEmpty) {
+        return true;
+      }
+
+      final borrower =
+          _borrowerName(emprunt)
+              .toLowerCase();
+
+      final material =
+          _materialName(emprunt)
+              .toLowerCase();
+
+      return borrower.contains(search) ||
+          material.contains(search);
+    }).toList();
+  }
+
+  // ============================================================
+  // DETAIL SCREEN
+  // ============================================================
+
+  Future<void> _openDetail(
+    Map<String, dynamic> emprunt,
+  ) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => EmpruntDetailScreen(
+          emprunt: emprunt,
+          onChanged: _load,
+        ),
+      ),
+    );
+
+    if (!mounted) {
+      return;
+    }
+
+    await _load();
+  }
+
+  // ============================================================
+  // CREATE
+  // ============================================================
+
+  Future<void> _showCreateDialog() async {
+    if (!Api.canWrite) {
+      _showError(
+        'Vous n’avez pas les droits nécessaires.',
+      );
+      return;
+    }
+
+    final borrowerController =
+        TextEditingController();
+
+    final motifController =
+        TextEditingController();
+
+    final montantController =
+        TextEditingController();
+
+    final notesController =
+        TextEditingController();
+
+    DateTime? dateDepart;
+    DateTime? dateRetour;
+
+    String? selectedMaterialId;
+
+    final availableMaterials =
+        _materiels.where(
+      (material) {
+        final kitParent =
+            material['kit_parent'];
+
+        final statut =
+            _stringValue(
+          material['statut'],
+        ).toLowerCase();
+
+        return kitParent == null &&
+            statut == 'dispo';
+      },
+    ).toList();
+
+    final result =
+        await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        bool showValidationErrors =
+            false;
+
+        return StatefulBuilder(
+          builder: (
+            _,
+            setDialogState,
+          ) {
+            final borrowerEmpty =
+                borrowerController.text
+                    .trim()
+                    .isEmpty;
+
+            final materialEmpty =
+                selectedMaterialId == null;
+
+            final motifEmpty =
+                motifController.text
+                    .trim()
+                    .isEmpty;
+
+            final dateDepartEmpty =
+                dateDepart == null;
+
+            final dateRetourEmpty =
+                dateRetour == null;
+
+            return AlertDialog(
+              title: const Text(
+                'Nouvel emprunt',
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              content: SizedBox(
+                width: 500,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TextField(
+                        controller:
+                            borrowerController,
+                        onChanged: (_) {
+                          setDialogState(() {});
+                        },
+                        decoration: InputDecoration(
+                          labelText:
+                              'Nom de l’emprunteur *',
+                          border:
+                              const OutlineInputBorder(),
+                          errorText:
+                              showValidationErrors &&
+                                      borrowerEmpty
+                                  ? 'Le nom de l’emprunteur est obligatoire.'
+                                  : null,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      DropdownButtonFormField<String>(
+                        initialValue:
+                            selectedMaterialId,
+                        decoration: InputDecoration(
+                          labelText: 'Matériel *',
+                          border:
+                              const OutlineInputBorder(),
+                          errorText:
+                              showValidationErrors &&
+                                      materialEmpty
+                                  ? 'Le matériel est obligatoire.'
+                                  : null,
+                        ),
+                        items: availableMaterials
+                            .map(
+                          (material) {
+                            final id =
+                                material['id']
+                                    ?.toString();
+
+                            return DropdownMenuItem<String>(
+                              value: id,
+                              child: Text(
+                                _equipmentName(
+                                  material,
+                                ),
+                                overflow:
+                                    TextOverflow.ellipsis,
+                              ),
+                            );
+                          },
+                        ).toList(),
+                        onChanged: (value) {
+                          setDialogState(() {
+                            selectedMaterialId =
+                                value;
+                          });
+                        },
+                      ),
+                      const SizedBox(height: 14),
+                      TextField(
+                        controller:
+                            motifController,
+                        onChanged: (_) {
+                          setDialogState(() {});
+                        },
+                        decoration: InputDecoration(
+                          labelText: 'Motif *',
+                          border:
+                              const OutlineInputBorder(),
+                          errorText:
+                              showValidationErrors &&
+                                      motifEmpty
+                                  ? 'Le motif est obligatoire.'
+                                  : null,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      _dateField(
+                        label: 'Date de départ *',
+                        value: dateDepart,
+                        errorText:
+                            showValidationErrors &&
+                                    dateDepartEmpty
+                                ? 'La date de départ est obligatoire.'
+                                : null,
+                        onTap: () async {
+                          final picked =
+                              await _pickDateTime(
+                            initial:
+                                dateDepart ??
+                                    DateTime.now(),
+                          );
+
+                          if (picked == null) {
+                            return;
+                          }
+
+                          setDialogState(() {
+                            dateDepart = picked;
+
+                            if (dateRetour != null &&
+                                dateRetour!.isBefore(
+                                  picked,
+                                )) {
+                              dateRetour = picked;
+                            }
+                          });
+                        },
+                      ),
+                      const SizedBox(height: 14),
+                      _dateField(
+                        label: 'Date de retour *',
+                        value: dateRetour,
+                        errorText:
+                            showValidationErrors &&
+                                    dateRetourEmpty
+                                ? 'La date de retour est obligatoire.'
+                                : null,
+                        onTap: () async {
+                          final picked =
+                              await _pickDateTime(
+                            initial:
+                                dateRetour ??
+                                    dateDepart ??
+                                    DateTime.now(),
+                            firstDate: dateDepart,
+                          );
+
+                          if (picked == null) {
+                            return;
+                          }
+
+                          setDialogState(() {
+                            dateRetour = picked;
+                          });
+                        },
+                      ),
+                      const SizedBox(height: 14),
+                      TextField(
+                        controller:
+                            montantController,
+                        keyboardType:
+                            TextInputType.number,
+                        decoration:
+                            const InputDecoration(
+                          labelText: 'Montant',
+                          border:
+                              OutlineInputBorder(),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      TextField(
+                        controller:
+                            notesController,
+                        maxLines: 3,
+                        decoration:
+                            const InputDecoration(
+                          labelText: 'Notes',
+                          border:
+                              OutlineInputBorder(),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
-            ),
-          ],
-        ),
-      );
+              actions: [
+                TextButton(
+                  onPressed: () {
+                    Navigator.of(
+                      dialogContext,
+                    ).pop(false);
+                  },
+                  child:
+                      const Text('Annuler'),
+                ),
+                FilledButton(
+                  onPressed: () {
+                    final borrowerIsEmpty =
+                        borrowerController
+                            .text
+                            .trim()
+                            .isEmpty;
+
+                    final materialIsEmpty =
+                        selectedMaterialId == null;
+
+                    final motifIsEmpty =
+                        motifController
+                            .text
+                            .trim()
+                            .isEmpty;
+
+                    final departIsEmpty =
+                        dateDepart == null;
+
+                    final retourIsEmpty =
+                        dateRetour == null;
+
+                    if (borrowerIsEmpty ||
+                        materialIsEmpty ||
+                        motifIsEmpty ||
+                        departIsEmpty ||
+                        retourIsEmpty) {
+                      setDialogState(() {
+                        showValidationErrors =
+                            true;
+                      });
+
+                      return;
+                    }
+
+                    Navigator.of(
+                      dialogContext,
+                    ).pop(true);
+                  },
+                  child:
+                      const Text('Créer'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    if (result != true || !mounted) {
+      borrowerController.dispose();
+      motifController.dispose();
+      montantController.dispose();
+      notesController.dispose();
+      return;
     }
 
-    return RefreshIndicator(
-      onRefresh: _loadEmprunts,
-      child: ListView.builder(
-        padding: const EdgeInsets.all(12),
-        physics:
-            const AlwaysScrollableScrollPhysics(),
-        itemCount: list.length,
-        itemBuilder: (
-          context,
-          index,
-        ) {
-          final item = list[index];
+    setState(() {
+      _saving = true;
+    });
 
-          if (item is! Map) {
-            return const SizedBox.shrink();
-          }
+    try {
+      final body = <String, dynamic>{
+        'nom_emprunteur':
+            borrowerController.text.trim(),
+        'materiel':
+            selectedMaterialId,
+        'motif':
+            motifController.text.trim(),
+        'date_depart_prevue':
+            dateDepart!
+                .toUtc()
+                .toIso8601String(),
+        'date_retour_prevue':
+            dateRetour!
+                .toUtc()
+                .toIso8601String(),
+        'notes':
+            notesController.text.trim(),
+      };
 
-          return _buildEmpruntCard(
-            Map<String, dynamic>.from(item),
-          );
-        },
+      final montant =
+          montantController.text.trim();
+
+      if (montant.isNotEmpty) {
+        body['montant'] = montant;
+      }
+
+      await Api.post(
+        '/emprunts/',
+        body,
+      );
+
+      if (!mounted) {
+        return;
+      }
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text(
+            'Emprunt créé avec succès.',
+          ),
+        ),
+      );
+
+      await _load();
+    } catch (_) {
+      if (mounted) {
+        _showError(
+          'Impossible de créer l’emprunt.',
+        );
+      }
+    } finally {
+      borrowerController.dispose();
+      motifController.dispose();
+      montantController.dispose();
+      notesController.dispose();
+
+      if (mounted) {
+        setState(() {
+          _saving = false;
+        });
+      }
+    }
+  }
+
+  // ============================================================
+  // DATE PICKER
+  // ============================================================
+
+  Future<DateTime?> _pickDateTime({
+    required DateTime initial,
+    DateTime? firstDate,
+  }) async {
+    final now = DateTime.now();
+
+    final date = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: firstDate ?? now,
+      lastDate: DateTime(
+        now.year + 10,
+      ),
+    );
+
+    if (!mounted || date == null) {
+      return null;
+    }
+
+    final time = await showTimePicker(
+      context: context,
+      initialTime:
+          TimeOfDay.fromDateTime(initial),
+    );
+
+    if (!mounted || time == null) {
+      return null;
+    }
+
+    return DateTime(
+      date.year,
+      date.month,
+      date.day,
+      time.hour,
+      time.minute,
+    );
+  }
+
+  Widget _dateField({
+    required String label,
+    required DateTime? value,
+    required VoidCallback onTap,
+    String? errorText,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius:
+          BorderRadius.circular(4),
+      child: InputDecorator(
+        decoration: InputDecoration(
+          labelText: label,
+          border:
+              const OutlineInputBorder(),
+          errorText: errorText,
+          suffixIcon:
+              const Icon(
+            Icons.calendar_month_outlined,
+          ),
+        ),
+        child: Text(
+          value == null
+              ? 'Sélectionner'
+              : _formatApiDate(
+                  value.toIso8601String(),
+                ),
+        ),
+      ),
+    );
+  }
+
+  // ============================================================
+  // MATERIAL NAME
+  // ============================================================
+
+  String _equipmentName(
+    Map<String, dynamic> material,
+  ) {
+    final nom =
+        _stringValue(
+      material['nom'],
+    );
+
+    if (nom.isEmpty) {
+      return 'Équipement';
+    }
+
+    final marque =
+        _stringValue(
+      material['marque'],
+    );
+
+    final modele =
+        _stringValue(
+      material['modele'],
+    );
+
+    String result = nom;
+
+    if (marque.isNotEmpty) {
+      result += ' — $marque';
+    }
+
+    if (modele.isNotEmpty &&
+        modele != marque) {
+      result += ' $modele';
+    }
+
+    return result;
+  }
+
+  // ============================================================
+  // ERROR
+  // ============================================================
+
+  void _showError(
+    String message,
+  ) {
+    if (!mounted) {
+      return;
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior:
+            SnackBarBehavior.floating,
+        backgroundColor:
+            Theme.of(context)
+                .colorScheme
+                .error,
+        content: Text(message),
       ),
     );
   }
@@ -1246,49 +1290,342 @@ class _EmpruntsScreenState extends State<EmpruntsScreen>
   Widget build(
     BuildContext context,
   ) {
-    return Scaffold(
-      body: Column(
-        children: [
-          Material(
-            color: Theme.of(context)
-                .scaffoldBackgroundColor,
-            child: TabBar(
-              controller: _tabController,
-              tabs: const [
-                Tab(
-                  text: 'En cours',
-                ),
-                Tab(
-                  text: 'En retard',
-                ),
-                Tab(
-                  text: 'Historique',
-                ),
-              ],
-            ),
-          ),
+    final filtered =
+        _filteredEmprunts();
 
-          Expanded(
-            child: TabBarView(
-              controller: _tabController,
-              children: [
-                _buildList(0),
-                _buildList(1),
-                _buildList(2),
-              ],
-            ),
+    return Scaffold(
+      appBar: AppBar(
+        title:
+            const Text('Emprunts'),
+        actions: [
+          IconButton(
+            tooltip: 'Actualiser',
+            onPressed:
+                _loading ? null : _load,
+            icon:
+                const Icon(Icons.refresh),
           ),
         ],
       ),
-
       floatingActionButton:
-          FloatingActionButton.extended(
-        onPressed: _create,
-        icon: const Icon(
-          Icons.add,
+          Api.canWrite
+              ? FloatingActionButton.extended(
+                  onPressed:
+                      _saving
+                          ? null
+                          : _showCreateDialog,
+                  icon:
+                      const Icon(Icons.add),
+                  label:
+                      const Text('Emprunt'),
+                )
+              : null,
+      body: Column(
+        children: [
+          Material(
+            color:
+                Theme.of(context)
+                    .colorScheme
+                    .surface,
+            child: SizedBox(
+              width: double.infinity,
+              child: TabBar(
+                controller:
+                    _tabController,
+                onTap: (_) {
+                  setState(() {});
+                },
+                isScrollable: false,
+                tabs: const [
+                  Tab(
+                    icon:
+                        Icon(Icons.schedule),
+                    text: 'Planifié',
+                  ),
+                  Tab(
+                    icon: Icon(
+                      Icons.play_circle_outline,
+                    ),
+                    text: 'En cours',
+                  ),
+                  Tab(
+                    icon: Icon(
+                      Icons.warning_amber_outlined,
+                    ),
+                    text: 'En retard',
+                  ),
+                  Tab(
+                    icon: Icon(Icons.history),
+                    text: 'Historique',
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          // ======================================================
+          // SEARCH
+          // ======================================================
+
+          Padding(
+            padding:
+                const EdgeInsets.fromLTRB(
+              16,
+              16,
+              16,
+              8,
+            ),
+            child: TextField(
+              controller:
+                  _searchController,
+              onChanged: (_) {
+                setState(() {});
+              },
+              decoration:
+                  InputDecoration(
+                hintText:
+                    'Rechercher un emprunteur ou un matériel...',
+                prefixIcon:
+                    const Icon(Icons.search),
+                suffixIcon:
+                    _searchController
+                            .text
+                            .isNotEmpty
+                        ? IconButton(
+                            onPressed: () {
+                              _searchController
+                                  .clear();
+
+                              setState(() {});
+                            },
+                            icon:
+                                const Icon(
+                              Icons.clear,
+                            ),
+                          )
+                        : null,
+                border:
+                    const OutlineInputBorder(),
+              ),
+            ),
+          ),
+
+          // ======================================================
+          // LIST
+          // ======================================================
+
+          Expanded(
+            child: _loading
+                ? const Center(
+                    child:
+                        CircularProgressIndicator(),
+                  )
+                : RefreshIndicator(
+                    onRefresh: _load,
+                    child: filtered.isEmpty
+                        ? ListView(
+                            physics:
+                                const AlwaysScrollableScrollPhysics(),
+                            children: [
+                              SizedBox(
+                                height:
+                                    MediaQuery.of(
+                                          context,
+                                        ).size.height *
+                                    0.25,
+                              ),
+                              Center(
+                                child:
+                                    Column(
+                                  mainAxisSize:
+                                      MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons
+                                          .inventory_2_outlined,
+                                      size: 52,
+                                      color:
+                                          Theme.of(
+                                        context,
+                                      )
+                                              .colorScheme
+                                              .outline,
+                                    ),
+                                    const SizedBox(
+                                      height: 12,
+                                    ),
+                                    Text(
+                                      'Aucun emprunt',
+                                      style:
+                                          TextStyle(
+                                        fontSize:
+                                            16,
+                                        color:
+                                            Theme.of(
+                                          context,
+                                        )
+                                                .colorScheme
+                                                .onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          )
+                        : ListView.builder(
+                            physics:
+                                const AlwaysScrollableScrollPhysics(),
+                            padding:
+                                const EdgeInsets.fromLTRB(
+                              16,
+                              8,
+                              16,
+                              100,
+                            ),
+                            itemCount:
+                                filtered.length,
+                            itemBuilder:
+                                (
+                              context,
+                              index,
+                            ) {
+                              return _buildEmpruntCard(
+                                filtered[index],
+                              );
+                            },
+                          ),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ============================================================
+  // CARD
+  // ============================================================
+
+  Widget _buildEmpruntCard(
+    Map<String, dynamic> emprunt,
+  ) {
+    final statut =
+        _statut(emprunt);
+
+    final materialName =
+        _materialName(emprunt);
+
+    final borrowerName =
+        _borrowerName(emprunt);
+
+    return Card(
+      margin:
+          const EdgeInsets.only(
+        bottom: 10,
+      ),
+      child: InkWell(
+        borderRadius:
+            BorderRadius.circular(12),
+        onTap: () {
+          _openDetail(emprunt);
+        },
+        child: Padding(
+          padding:
+              const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              CircleAvatar(
+                radius: 22,
+                child: Icon(
+                  Icons.inventory_2_outlined,
+                  color:
+                      _statutColor(
+                    statut,
+                    context,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment:
+                      CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      borrowerName,
+                      maxLines: 1,
+                      overflow:
+                          TextOverflow.ellipsis,
+                      style:
+                          const TextStyle(
+                        fontSize: 15,
+                        fontWeight:
+                            FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      materialName,
+                      maxLines: 2,
+                      overflow:
+                          TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14,
+                        color:
+                            Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              _statusChip(
+                statut,
+                context,
+              ),
+              const SizedBox(width: 6),
+              const Icon(
+                Icons.chevron_right,
+              ),
+            ],
+          ),
         ),
-        label: const Text(
-          'Nouvel emprunt',
+      ),
+    );
+  }
+
+  Widget _statusChip(
+    String statut,
+    BuildContext context,
+  ) {
+    final color =
+        _statutColor(
+      statut,
+      context,
+    );
+
+    return Container(
+      padding:
+          const EdgeInsets.symmetric(
+        horizontal: 10,
+        vertical: 6,
+      ),
+      decoration:
+          BoxDecoration(
+        color:
+            color.withValues(alpha: 0.12),
+        borderRadius:
+            BorderRadius.circular(20),
+      ),
+      child: Text(
+        _statutLabel(statut),
+        style: TextStyle(
+          color: color,
+          fontSize: 12,
+          fontWeight:
+              FontWeight.w700,
         ),
       ),
     );

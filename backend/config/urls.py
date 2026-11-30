@@ -4,9 +4,7 @@ from django.contrib import admin
 from django.urls import include, path
 
 from rest_framework.routers import DefaultRouter
-from rest_framework_simplejwt.views import (
-    TokenRefreshView,
-)
+from rest_framework_simplejwt.views import TokenRefreshView
 
 
 # ============================================================
@@ -18,6 +16,7 @@ from accounts.views import (
     MeView,
     RegisterView,
     ProfileView,
+    ChangePasswordView,
     ApproveUserView,
     RejectUserView,
     UserViewSet,
@@ -25,15 +24,47 @@ from accounts.views import (
 
 
 # ============================================================
-# BOOKINGS
+# PROJET
 # ============================================================
 
-from bookings.views import (
-    DashboardView,
-    NotificationViewSet,
+from projet.views import (
     ProjetViewSet,
+)
+
+
+# ============================================================
+# RESERVATION
+# ============================================================
+
+from reservation.views import (
     ReservationViewSet,
+)
+
+
+# ============================================================
+# EMPRUNT
+# ============================================================
+
+from emprunt.views import (
     EmpruntViewSet,
+)
+
+
+# ============================================================
+# NOTIFICATION
+# ============================================================
+
+from notification.views import (
+    NotificationViewSet,
+)
+
+
+# ============================================================
+# DASHBOARD
+# ============================================================
+
+from dashboard.views import (
+    DashboardView,
 )
 
 
@@ -48,189 +79,32 @@ from inventory.views import (
 )
 
 
-# ============================================================
-# ROUTER
-# ============================================================
+# ROUTES
 
 router = DefaultRouter()
+router.register("users", UserViewSet, basename="user")
+router.register("categories", CategorieViewSet)
+router.register("materiels", MaterielViewSet)
+router.register("maintenances", MaintenanceViewSet)
+router.register("projets", ProjetViewSet, basename="projet")
+router.register("reservations", ReservationViewSet, basename="reservation")
+router.register("emprunts", EmpruntViewSet, basename="emprunt")
+router.register("notifications", NotificationViewSet, basename="notification")
 
-
-# ------------------------------------------------------------
-# USERS
-# ------------------------------------------------------------
-
-router.register(
-    "users",
-    UserViewSet,
-    basename="user",
-)
-
-
-# ------------------------------------------------------------
-# INVENTORY
-# ------------------------------------------------------------
-
-router.register(
-    "categories",
-    CategorieViewSet,
-)
-
-router.register(
-    "materiels",
-    MaterielViewSet,
-)
-
-router.register(
-    "maintenances",
-    MaintenanceViewSet,
-)
-
-
-# ------------------------------------------------------------
-# PROJECTS
-# ------------------------------------------------------------
-
-router.register(
-    "projets",
-    ProjetViewSet,
-)
-
-
-# ------------------------------------------------------------
-# RESERVATIONS
-# ------------------------------------------------------------
-
-router.register(
-    "reservations",
-    ReservationViewSet,
-)
-
-
-# ------------------------------------------------------------
-# EMPRUNTS
-# ------------------------------------------------------------
-
-router.register(
-    "emprunts",
-    EmpruntViewSet,
-    basename="emprunt",
-)
-
-
-# ------------------------------------------------------------
-# NOTIFICATIONS
-# ------------------------------------------------------------
-
-router.register(
-    "notifications",
-    NotificationViewSet,
-    basename="notification",
-)
-
-
-# ============================================================
-# URLS
-# ============================================================
+#URLS
 
 urlpatterns = [
-
-    # ========================================================
-    # DJANGO ADMIN
-    # ========================================================
-
-    path(
-        "admin/",
-        admin.site.urls,
-    ),
-
-    # ========================================================
-    # LOGIN
-    # ========================================================
-
-    path(
-        "api/auth/login/",
-        LoginView.as_view(),
-        name="login",
-    ),
-
-    # ========================================================
-    # TOKEN REFRESH
-    # ========================================================
-
-    path(
-        "api/auth/refresh/",
-        TokenRefreshView.as_view(),
-        name="token-refresh",
-    ),
-
-    # ========================================================
-    # UTILISATEUR CONNECTÉ
-    # ========================================================
-
-    path(
-        "api/auth/me/",
-        MeView.as_view(),
-        name="me",
-    ),
-
-    # ========================================================
-    # REGISTER
-    # ========================================================
-
-    path(
-        "api/auth/register/",
-        RegisterView.as_view(),
-        name="register",
-    ),
-
-    # ========================================================
-    # PROFILE
-    # ========================================================
-
-    path(
-        "api/auth/profile/",
-        ProfileView.as_view(),
-        name="profile",
-    ),
-
-    # ========================================================
-    # APPROUVER UTILISATEUR
-    # ========================================================
-
-    path(
-        "api/users/<int:pk>/approve/",
-        ApproveUserView.as_view(),
-        name="approve-user",
-    ),
-
-    # ========================================================
-    # REFUSER UTILISATEUR
-    # ========================================================
-
-    path(
-        "api/users/<int:pk>/reject/",
-        RejectUserView.as_view(),
-        name="reject-user",
-    ),
-
-    # ========================================================
-    # DASHBOARD
-    # ========================================================
-
-    path(
-        "api/dashboard/",
-        DashboardView.as_view(),
-        name="dashboard",
-    ),
-
-    # ========================================================
-    # API ROUTER
-    # ========================================================
-
-    path(
-        "api/",
-        include(router.urls),
-    ),
+    path("admin/", admin.site.urls),
+    path("api/auth/login/", LoginView.as_view(), name="login"),
+    path("api/auth/refresh/", TokenRefreshView.as_view(), name="token-refresh"),
+    path("api/auth/me/", MeView.as_view(), name="me"),
+    path("api/auth/register/", RegisterView.as_view(), name="register"),
+    path("api/auth/profile/", ProfileView.as_view(), name="profile"),
+    path("api/auth/change-password/", ChangePasswordView.as_view(), name="change-password"),
+    path("api/users/<int:pk>/approve/", ApproveUserView.as_view(), name="approve-user"),
+    path("api/users/<int:pk>/reject/", RejectUserView.as_view(), name="reject-user"),
+    path("api/dashboard/", DashboardView.as_view(), name="dashboard"),
+    path("api/", include(router.urls)),
 ]
 
 

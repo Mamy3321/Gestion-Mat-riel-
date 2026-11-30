@@ -56,7 +56,11 @@ INSTALLED_APPS = [
 
     "accounts",
     "inventory",
-    "bookings",
+    "projet",
+    "reservation",
+    "emprunt",
+    "notification",
+    "dashboard",
 ]
 
 

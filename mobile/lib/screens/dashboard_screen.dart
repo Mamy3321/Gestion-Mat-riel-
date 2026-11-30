@@ -2,11 +2,15 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../api.dart';
-import 'inventory_screen.dart';
 import 'projects_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
-  const DashboardScreen({super.key});
+  final VoidCallback? onOpenMaintenance;
+
+  const DashboardScreen({
+    super.key,
+    this.onOpenMaintenance,
+  });
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -166,6 +170,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 data: data,
                 todayText: _todayText(),
                 onRefresh: _refresh,
+                onOpenMaintenance: widget.onOpenMaintenance,
                 get: _get,
                 intValue: _int,
                 listValue: _list,
@@ -186,6 +191,7 @@ class _DashboardContent extends StatelessWidget {
   final Map<String, dynamic> data;
   final String todayText;
   final VoidCallback onRefresh;
+  final VoidCallback? onOpenMaintenance;
 
   final dynamic Function(
     dynamic,
@@ -204,6 +210,7 @@ class _DashboardContent extends StatelessWidget {
     required this.data,
     required this.todayText,
     required this.onRefresh,
+    required this.onOpenMaintenance,
     required this.get,
     required this.intValue,
     required this.listValue,
@@ -372,6 +379,7 @@ class _DashboardContent extends StatelessWidget {
                   _ActionCardsRow(
                     tournages: tournagesAPreparer,
                     maintenance: maintenanceEnCours,
+                    onOpenMaintenance: onOpenMaintenance,
                   ),
 
                   const SizedBox(height: 24),
@@ -448,28 +456,6 @@ class _Header extends StatelessWidget {
             ],
           ),
         ),
-        // const SizedBox(width: 16),
-        // Material(
-        //   color: colors.surface,
-        //   elevation:
-        //       Theme.of(context).brightness == Brightness.light
-        //           ? 2
-        //           : 0,
-        //   shadowColor: Colors.black26,
-        //   shape: const CircleBorder(),
-        //   child: InkWell(
-        //     onTap: onRefresh,
-        //     customBorder: const CircleBorder(),
-        //     child: const SizedBox(
-        //       width: 82,
-        //       height: 82,
-        //       child: Icon(
-        //         Icons.refresh_rounded,
-        //         size: 36,
-        //       ),
-        //     ),
-        //   ),
-        // ),
       ],
     );
   }
@@ -771,10 +757,12 @@ class _LateEmpruntItem extends StatelessWidget {
 class _ActionCardsRow extends StatelessWidget {
   final List<dynamic> tournages;
   final List<dynamic> maintenance;
+  final VoidCallback? onOpenMaintenance;
 
   const _ActionCardsRow({
     required this.tournages,
     required this.maintenance,
+    required this.onOpenMaintenance,
   });
 
   @override
@@ -805,14 +793,9 @@ class _ActionCardsRow extends StatelessWidget {
             label: 'Maintenance en cours',
             color: const Color(0xFFD97706),
             onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const InventoryScreen(
-                    initialStatut: 'maintenance',
-                  ),
-                ),
-              );
+              if (onOpenMaintenance != null) {
+                onOpenMaintenance!();
+              }
             },
           ),
         ),

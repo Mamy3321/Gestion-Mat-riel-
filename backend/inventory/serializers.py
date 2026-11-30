@@ -11,7 +11,9 @@ from .models import (
 # CATEGORIE
 # ============================================================
 
-class CategorieSerializer(serializers.ModelSerializer):
+class CategorieSerializer(
+    serializers.ModelSerializer
+):
 
     class Meta:
         model = Categorie
@@ -26,67 +28,38 @@ class MaterielSerializer(
     serializers.ModelSerializer
 ):
 
-    categorie_nom = serializers.CharField(
-        source="categorie.nom",
-        read_only=True,
-    )
-
-    kit_parent_nom = serializers.CharField(
-        source="kit_parent.nom",
-        read_only=True,
-        default=None,
-    )
-
+    categorie_nom = serializers.CharField(source="categorie.nom", read_only=True)
+    kit_parent_nom = serializers.CharField(source="kit_parent.nom", read_only=True, default=None)
     accessoires = serializers.SerializerMethodField()
 
     class Meta:
         model = Materiel
         fields = "__all__"
 
-        read_only_fields = [
-            "qr_code",
+        read_only_fields = ["id", "qr_code", "statut", "categorie_nom", "kit_parent_nom", "accessoires",
         ]
 
-    # ========================================================
     # EQUIPEMENTS DU PARENT
-    # ========================================================
 
     def get_accessoires(self, obj):
-        """
-        Retourne les équipements associés au matériel parent.
-
-        IMPORTANT :
-
-        Un équipement enfant ne possède pas de statut métier
-        indépendant dans l'interface.
-
-        Il ne possède pas non plus de QR Code indépendant.
-
-        Le statut et le QR Code appartiennent au matériel parent.
-        """
-
         return [
             {
                 "id": accessoire.id,
-
                 "nom": accessoire.nom,
-
+                "qr_code": accessoire.qr_code,
                 "categorie": (
                     accessoire.categorie.nom
                     if accessoire.categorie
                     else ""
                 ),
-
                 "marque": (
                     accessoire.marque
                     or ""
                 ),
-
                 "modele": (
                     accessoire.modele
                     or ""
                 ),
-
                 "numero_serie": (
                     accessoire.numero_serie
                     or ""
@@ -104,7 +77,7 @@ class MaterielSerializer(
 
 
 # ============================================================
-# CREATION MATERIEL
+# CREATION / MODIFICATION MATERIEL
 # ============================================================
 
 class MaterielCreateSerializer(
@@ -118,27 +91,74 @@ class MaterielCreateSerializer(
         read_only_fields = [
             "id",
             "qr_code",
+            "statut",
         ]
 
-    def validate_kit_parent(
-        self,
-        value,
-    ):
-        """
-        Le CRUD général ne doit pas créer directement
-        un équipement enfant.
+    # ========================================================
+    # VALIDATION KIT PARENT
+    # ========================================================
 
-        La création d'un enfant doit passer par
-        le mécanisme du matériel parent.
-        """
+    def validate(self, attrs):
+        parent = attrs.get(
+            "kit_parent"
+        )
 
-        if value is not None:
+        # Aucun parent = matériel principal
+        if parent is None:
+            return attrs
+
+        # Modification d'un matériel :
+        # il ne peut pas être son propre parent.
+        if (
+            self.instance is not None
+            and parent.pk == self.instance.pk
+        ):
             raise serializers.ValidationError(
-                "Un équipement doit être créé "
-                "depuis son matériel parent."
+                {
+                    "kit_parent": (
+                        "Un matériel ne peut pas "
+                        "être son propre kit parent."
+                    )
+                }
             )
 
-        return value
+        return attrs
+
+    # ========================================================
+    # CREATION
+    # ========================================================
+
+    def create(self, validated_data):
+        # Tout nouveau matériel est automatiquement
+        # créé avec le statut "Disponible".
+        validated_data["statut"] = (
+            Materiel.Statut.DISPO
+        )
+
+        return super().create(
+            validated_data
+        )
+
+    # ========================================================
+    # MODIFICATION
+    # ========================================================
+
+    def update(
+        self,
+        instance,
+        validated_data,
+    ):
+        # Le statut ne peut pas être modifié
+        # depuis ce serializer.
+        validated_data.pop(
+            "statut",
+            None,
+        )
+
+        return super().update(
+            instance,
+            validated_data,
+        )
 
 
 # ============================================================

@@ -1,0 +1,2019 @@
+/* =========================================================
+   PROJECTS PAGE
+========================================================= */
+
+.projects-page {
+  width: 100% !important;
+  min-width: 0 !important;
+  padding: 8px !important;
+  box-sizing: border-box !important;
+}
+
+.projects-page::-webkit-scrollbar {
+  display: none;
+}
+
+
+/* =========================================================
+   HEADER
+========================================================= */
+
+.projects-header {
+  display: flex !important;
+  align-items: flex-start !important;
+  justify-content: space-between !important;
+  gap: 20px !important;
+  margin-bottom: 22px !important;
+}
+
+.projects-header h1 {
+  margin: 0;
+  color: var(--text) !important;
+  font-size: 24px !important;
+  font-weight: 700 !important;
+  line-height: 1.25 !important;
+  letter-spacing: -0.02em !important;
+}
+
+.projects-header p {
+  margin: 7px 0 0;
+  font-size: 14px;
+  color: var(--text-secondary, #6b7280) !important;
+}
+
+.projects-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+
+/* =========================================================
+   STATUS MENU
+========================================================= */
+
+.project-status-menu {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  max-width: 100%;
+  margin: -5px 0 9px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.project-status-menu::-webkit-scrollbar {
+  display: none;
+}
+
+
+/* =========================================================
+   STATUS FILTER + SEARCH
+========================================================= */
+
+.project-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  width: 100%;
+  margin-bottom: 18px;
+}
+
+.project-status-menu {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.project-status-menu button {
+  height: 38px;
+
+  padding: 0 16px;
+
+  border: 1px solid var(--border);
+  border-radius: 8px;
+
+  background: var(--surface);
+  color: var(--text-soft);
+
+  font-size: 12px;
+  font-weight: 600;
+
+  cursor: pointer;
+
+  transition:
+    color 0.18s ease,
+    background 0.18s ease,
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+.project-status-menu button:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-soft);
+  color: var(--text);
+}
+
+.project-status-menu button.active {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: #fff;
+
+  box-shadow:
+    0 3px 10px rgba(37, 99, 235, 0.18);
+}
+
+
+/* ============================================================
+   PROJECT SEARCH
+============================================================ */
+
+.project-search {
+  position: relative;
+
+  display: flex;
+  align-items: center;
+
+  flex: 0 0 300px;
+  width: 300px;
+
+  margin-left: auto;
+}
+
+.project-search > svg {
+  position: absolute;
+  left: 12px;
+
+  color: var(--text-muted);
+
+  pointer-events: none;
+}
+
+.project-search input {
+  width: 100%;
+  height: 38px;
+
+  box-sizing: border-box;
+
+  padding: 0 38px 0 36px;
+
+  border: 1px solid var(--border);
+  border-radius: 8px;
+
+  outline: none;
+
+  background: var(--surface);
+  color: var(--text);
+
+  font-size: 12px;
+
+  transition:
+    border-color 0.18s ease,
+    box-shadow 0.18s ease,
+    background 0.18s ease;
+}
+
+.project-search input::placeholder {
+  color: var(--text-muted);
+}
+
+.project-search input:focus {
+  border-color: var(--primary);
+
+  box-shadow:
+    0 0 0 3px rgba(37, 99, 235, 0.10);
+}
+
+
+/* ============================================================
+   CLEAR SEARCH
+============================================================ */
+
+.project-search-clear {
+  position: absolute;
+  right: 8px;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 24px;
+  height: 24px;
+
+  padding: 0;
+
+  border: 0;
+  border-radius: 6px;
+
+  background: transparent;
+  color: var(--text-muted);
+
+  cursor: pointer;
+}
+
+.project-search-clear:hover {
+  background: var(--surface-soft);
+  color: var(--text);
+}
+
+
+/* ============================================================
+   RESPONSIVE
+============================================================ */
+
+@media (max-width: 800px) {
+  .project-filter-row {
+    flex-wrap: wrap;
+  }
+
+  .project-status-menu {
+    width: 100%;
+  }
+
+  .project-search {
+    flex: 1 1 100%;
+    width: 100%;
+    max-width: none;
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 520px) {
+  .project-status-menu {
+    width: 100%;
+    overflow-x: auto;
+    padding-bottom: 2px;
+  }
+
+  .project-status-menu button {
+    flex: 0 0 auto;
+    padding: 0 13px;
+  }
+
+  .project-search {
+    width: 100%;
+  }
+}
+
+
+/* =========================================================
+   STATUS BUTTON
+========================================================= */
+
+.project-status-menu button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  min-width: 88px;
+  height: 31px;
+
+  padding: 0 10px;
+  margin-right: 20px;
+
+  border: 1px solid transparent;
+  border-radius: 7px;
+
+  background: transparent;
+  color: var(--text-secondary);
+
+  font-size: 14px;
+
+  white-space: nowrap;
+  cursor: pointer;
+
+  transition:
+    background 0.18s ease,
+    color 0.18s ease,
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+
+/* =========================================================
+   HIDE STATUS COUNTERS
+========================================================= */
+
+.project-status-menu button span {
+  display: none !important;
+}
+
+
+/* =========================================================
+   STATUS HOVER
+========================================================= */
+
+.project-status-menu button:hover {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text-primary);
+}
+
+
+/* =========================================================
+   STATUS ACTIVE
+========================================================= */
+
+.project-status-menu button.active {
+  background: #3b3fd8;
+  border-color: #3b3fd8;
+  color: #ffffff;
+
+  box-shadow:
+    0 2px 6px rgba(59, 63, 216, 0.18);
+}
+
+
+/* =========================================================
+   PROJECT SECTION
+========================================================= */
+
+.project-section {
+  width: 100%;
+  margin-top: -10px;
+  margin-bottom: -10px;
+}
+
+.project-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+
+  gap: 8px;
+
+  margin-top: -10px;
+  margin-bottom: 5px;
+}
+
+.project-section-head h2 {
+  margin: 0;
+  padding: 0;
+
+  color: var(--text-primary);
+
+  font-size: 14px;
+  font-weight: 800;
+
+  line-height: 1.2;
+}
+
+.project-section-head p {
+  margin: 2px 0 0;
+
+  color: var(--text-secondary);
+
+  font-size: 9px;
+  line-height: 1.25;
+}
+
+.project-section-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  min-width: 22px;
+  height: 22px;
+
+  padding: 0 5px;
+
+  border-radius: 999px;
+
+  background: var(--surface-muted);
+  color: var(--text-primary);
+
+  font-size: 9px;
+  font-weight: 800;
+}
+
+
+/* =========================================================
+   PROJECT TABLE CARD
+========================================================= */
+
+.project-table-card {
+  width: 100%;
+
+  box-sizing: border-box;
+
+  background: var(--surface);
+
+  border: 1px solid var(--border);
+  border-radius: 9px;
+
+  box-shadow: var(--shadow-sm);
+
+  overflow: hidden;
+}
+
+
+/* =========================================================
+   TABLE WRAPPER
+========================================================= */
+
+.project-table-wrapper {
+  width: 100%;
+
+  overflow-x: auto;
+  overflow-y: hidden;
+
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.project-table-wrapper::-webkit-scrollbar {
+  display: none;
+}
+
+
+/* =========================================================
+   PROJECT TABLE
+========================================================= */
+
+.project-table {
+  width: 100%;
+
+  min-width: 760px;
+
+  border-collapse: collapse;
+  border-spacing: 0;
+
+  table-layout: fixed;
+
+  color: var(--text-primary);
+}
+
+
+/* =========================================================
+   TABLE HEADER
+========================================================= */
+
+.project-table thead {
+  background: var(--surface-muted);
+}
+
+.project-table th {
+  height: 40px;
+
+  padding: 0 12px;
+
+  border-bottom: 1px solid var(--border);
+
+  color: var(--text-secondary);
+
+  font-size: 14px;
+
+  text-align: left;
+
+  white-space: nowrap;
+}
+
+
+/* =========================================================
+   COLUMN WIDTHS
+========================================================= */
+
+.project-table th:nth-child(1),
+.project-table td:nth-child(1) {
+  width: 27%;
+}
+
+.project-table th:nth-child(2),
+.project-table td:nth-child(2) {
+  width: 14%;
+}
+
+.project-table th:nth-child(3),
+.project-table td:nth-child(3) {
+  width: 14%;
+}
+
+.project-table th:nth-child(4),
+.project-table td:nth-child(4) {
+  width: 20%;
+}
+
+.project-table th:nth-child(5),
+.project-table td:nth-child(5) {
+  width: 13%;
+}
+
+.project-table th:nth-child(6),
+.project-table td:nth-child(6) {
+  width: 12%;
+}
+
+
+/* =========================================================
+   TABLE BODY
+========================================================= */
+
+.project-table tbody tr {
+  background: var(--surface);
+
+  transition:
+    background 0.15s ease;
+}
+
+.project-table tbody tr:hover {
+  background: var(--surface-muted);
+}
+
+.project-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+
+/* =========================================================
+   TABLE CELLS
+========================================================= */
+
+.project-table td {
+  height: 52px;
+
+  padding: 6px 12px;
+
+  border-bottom: 1px solid var(--border);
+
+  vertical-align: middle;
+
+  color: var(--text-secondary);
+
+  font-size: 10px;
+}
+
+
+/* =========================================================
+   PROJECT NAME
+========================================================= */
+
+.project-table-name {
+  display: block;
+
+  min-width: 0;
+
+  font-size: 12px;
+}
+
+
+/* =========================================================
+   PROJECT DATE
+========================================================= */
+
+.project-table-date {
+  display: block;
+
+  font-size: 12px;
+
+  line-height: 1.3;
+
+  white-space: nowrap;
+}
+
+
+/* =========================================================
+   PROJECT LOCATION
+========================================================= */
+
+.project-table-location {
+  display: block;
+
+  min-width: 0;
+
+  color: var(--text-secondary);
+
+  font-size: 14px;
+
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+
+/* =========================================================
+   PROJECT STATUS
+========================================================= */
+
+.project-status {
+  display: inline-flex;
+
+  align-items: center;
+  justify-content: center;
+
+  min-height: 21px;
+
+  padding: 3px 8px;
+
+  border-radius: 999px;
+
+  font-size: 12px;
+  font-weight: 500;
+}
+
+
+/* =========================================================
+   STATUS — À PRÉPARER
+========================================================= */
+
+.project-status-a_preparer {
+  background: #eff6ff;
+  color: #2563eb;
+}
+
+
+/* =========================================================
+   STATUS — EN COURS
+========================================================= */
+
+.project-status-en_cours {
+  background: #f3eefe;
+  color: #7b4fd6;
+}
+
+
+/* =========================================================
+   STATUS — TERMINÉ
+========================================================= */
+
+.project-status-termine {
+  background: #f1f5f9;
+  color: #64748b;
+}
+
+
+/* =========================================================
+   TABLE ACTIONS
+========================================================= */
+
+.project-table-actions-head {
+  text-align: center !important;
+}
+
+.project-table-actions {
+  display: flex;
+
+  align-items: center;
+  justify-content: center;
+
+  gap: 4px;
+}
+
+
+/* =========================================================
+   ACTION BUTTON
+========================================================= */
+
+.project-action-btn {
+  width: 28px;
+  height: 28px;
+
+  display: inline-flex;
+
+  align-items: center;
+  justify-content: center;
+
+  padding: 0;
+
+  border: 1px solid var(--border);
+  border-radius: 6px;
+
+  background: var(--surface-muted);
+
+  color: var(--text-secondary);
+
+  text-decoration: none;
+
+  cursor: pointer;
+
+  transition:
+    background 0.16s ease,
+    color 0.16s ease,
+    border-color 0.16s ease,
+    box-shadow 0.16s ease,
+    transform 0.16s ease;
+}
+
+.project-action-btn:hover {
+  transform: translateY(-1px);
+
+  background: var(--surface);
+
+  border-color: var(--border-strong);
+
+  color: var(--text-primary);
+
+  box-shadow:
+    0 2px 6px rgba(15, 23, 42, 0.08);
+}
+
+.project-action-btn:active {
+  transform: translateY(0);
+}
+
+
+/* =========================================================
+   ACTION — VIEW
+========================================================= */
+
+.project-action-view {
+  color: #2563eb;
+}
+
+.project-action-view:hover {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1d4ed8;
+}
+
+
+/* =========================================================
+   ACTION — EDIT
+========================================================= */
+
+.project-action-edit {
+  color: #7c3aed;
+}
+
+.project-action-edit:hover {
+  background: #f5f3ff;
+  border-color: #ddd6fe;
+  color: #6d28d9;
+}
+
+
+/* =========================================================
+   ACTION — DELETE
+========================================================= */
+
+.project-action-delete {
+  color: #dc2626;
+}
+
+.project-action-delete:hover {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #b91c1c;
+}
+
+
+/* =========================================================
+   EMPTY
+========================================================= */
+
+.projects-empty {
+  width: 100%;
+
+  box-sizing: border-box;
+
+  padding: 30px 15px;
+
+  text-align: center;
+
+  background: var(--surface);
+
+  border: 1px dashed var(--border-strong);
+
+  border-radius: 9px;
+}
+
+.projects-empty-icon {
+  width: 36px;
+  height: 36px;
+
+  margin: 0 auto 7px;
+
+  display: grid;
+
+  place-items: center;
+
+  border-radius: 8px;
+
+  background: var(--surface-muted);
+
+  color: var(--text-secondary);
+}
+
+.projects-empty h3 {
+  margin: 0;
+
+  color: var(--text-primary);
+
+  font-size: 12px;
+}
+
+.projects-empty p {
+  margin: 4px 0 9px;
+
+  color: var(--text-secondary);
+
+  font-size: 9px;
+}
+
+
+/* =========================================================
+   PAGINATION
+========================================================= */
+
+.projects-pagination {
+  width: 100%;
+
+  display: flex;
+
+  align-items: center;
+  justify-content: space-between;
+
+  gap: 12px;
+
+  margin-top: 5px;
+  margin-bottom: 8px;
+
+  padding: 8px 0;
+}
+
+
+/* =========================================================
+   PAGINATION INFO
+========================================================= */
+
+.projects-pagination-info {
+  min-width: 70px;
+
+  display: inline-flex;
+
+  align-items: center;
+  justify-content: flex-start;
+
+  color: var(--text-secondary);
+
+  font-size: 10px;
+  font-weight: 700;
+
+  white-space: nowrap;
+}
+
+
+/* =========================================================
+   PAGINATION BUTTONS
+========================================================= */
+
+.projects-pagination button {
+  min-width: 76px;
+  height: 31px;
+
+  display: inline-flex;
+
+  align-items: center;
+  justify-content: center;
+
+  padding: 0 11px;
+
+  border: 1px solid var(--border);
+
+  border-radius: 7px;
+  margin-left: 20px;
+  margin-right: 20px;
+
+  background: var(--surface);
+
+  color: var(--text-primary);
+
+  font-family: inherit;
+
+  font-size: 10px;
+  font-weight: 700;
+
+  cursor: pointer;
+
+  transition:
+    background 0.16s ease,
+    color 0.16s ease,
+    border-color 0.16s ease,
+    box-shadow 0.16s ease,
+    opacity 0.16s ease;
+}
+
+.projects-pagination button:hover:not(:disabled) {
+  background: var(--surface-muted);
+
+  border-color: var(--border-strong);
+
+  box-shadow:
+    0 2px 6px rgba(15, 23, 42, 0.08);
+}
+
+.projects-pagination button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.projects-pagination button:disabled {
+  opacity: 0.45;
+
+  cursor: not-allowed;
+}
+
+
+/* =========================================================
+   PAGINATION NAVIGATION
+========================================================= */
+
+.projects-pagination-navigation {
+  display: flex;
+
+  align-items: center;
+  justify-content: flex-end;
+
+  gap: 6px;
+
+  margin-left: auto;
+}
+
+
+/* =========================================================
+   MODAL
+========================================================= */
+
+.projects-modal-overlay {
+  position: fixed;
+
+  inset: 0;
+
+  z-index: 2000;
+
+  display: grid;
+
+  place-items: center;
+
+  padding: 12px;
+
+  background: rgba(15, 23, 42, 0.55);
+
+  backdrop-filter: blur(3px);
+
+  -webkit-backdrop-filter: blur(3px);
+}
+
+.projects-modal {
+  width: min(520px, 100%);
+
+  max-height: calc(100vh - 24px);
+
+  overflow-y: auto;
+
+  box-sizing: border-box;
+
+  padding: 16px;
+
+  background: var(--surface);
+
+  border: 1px solid var(--border);
+
+  border-radius: 11px;
+
+  box-shadow:
+    0 16px 45px rgba(0, 0, 0, 0.18);
+
+  scrollbar-width: none;
+}
+
+.projects-modal::-webkit-scrollbar {
+  display: none;
+}
+
+
+/* =========================================================
+   MODAL HEADER
+========================================================= */
+
+.projects-modal-header {
+  display: flex;
+
+  align-items: flex-start;
+  justify-content: space-between;
+
+  gap: 9px;
+
+  margin-bottom: 13px;
+}
+
+.projects-modal-header h2 {
+  margin: 0;
+
+  color: var(--text-primary);
+
+  font-size: 15px;
+
+  font-weight: 800;
+}
+
+.projects-modal-header p {
+  margin: 3px 0 0;
+
+  color: var(--text-secondary);
+
+  font-size: 9px;
+}
+
+
+/* =========================================================
+   PROJECT FORM
+========================================================= */
+
+.projects-form {
+  display: flex;
+
+  flex-direction: column;
+
+  gap: 9px;
+}
+
+.projects-form-group {
+  display: flex;
+
+  flex-direction: column;
+
+  gap: 4px;
+}
+
+.projects-form-group label {
+  color: var(--text-secondary);
+
+  font-size: 10px;
+
+  font-weight: 800;
+}
+
+.projects-form-group input,
+.projects-form-group textarea {
+  width: 100%;
+
+  box-sizing: border-box;
+
+  border: 1px solid var(--border);
+
+  border-radius: 7px;
+
+  outline: none;
+
+  background: var(--surface);
+
+  color: var(--text-primary);
+
+  font-family: inherit;
+
+  font-size: 11px;
+}
+
+.projects-form-group input {
+  height: 35px;
+
+  padding: 0 8px;
+}
+
+.projects-form-group textarea {
+  min-height: 70px;
+
+  padding: 7px 8px;
+
+  resize: vertical;
+}
+
+.projects-form-group input:focus,
+.projects-form-group textarea:focus {
+  border-color: #60a5fa;
+
+  box-shadow:
+    0 0 0 2px rgba(96, 165, 250, 0.10);
+}
+
+
+/* =========================================================
+   DATE GRID
+========================================================= */
+
+.projects-date-grid {
+  display: grid;
+
+  grid-template-columns: 1fr 1fr;
+
+  gap: 7px;
+}
+
+
+/* =========================================================
+   MODAL FOOTER
+========================================================= */
+
+.projects-modal-footer {
+  display: flex;
+
+  justify-content: center;
+
+  gap: 6px;
+
+  margin-top: 13px;
+
+  padding-top: 10px;
+
+  border-top: 1px solid var(--border);
+}
+
+
+/* =========================================================
+   DELETE MODAL OVERLAY
+========================================================= */
+
+.projects-delete-overlay {
+  position: fixed;
+
+  inset: 0;
+
+  z-index: 2100;
+
+  display: flex;
+
+  align-items: center;
+  justify-content: center;
+
+  padding: 12px;
+
+  background: rgba(15, 23, 42, 0.52);
+
+  backdrop-filter: blur(4px);
+
+  -webkit-backdrop-filter: blur(4px);
+}
+
+
+/* =========================================================
+   CONFIRMATION
+========================================================= */
+
+.confirmation {
+  text-align: center;
+
+  font-size: 11px;
+
+  padding-bottom: 5px;
+}
+
+
+/* =========================================================
+   CONFIRMATION MODAL
+========================================================= */
+
+.projects-confirm-modal {
+  width: min(370px, 100%);
+
+  box-sizing: border-box;
+
+  padding: 16px;
+
+  background: var(--surface);
+
+  border: 1px solid var(--border);
+
+  border-radius: 11px;
+
+  box-shadow:
+    0 16px 45px rgba(15, 23, 42, 0.18);
+
+  animation:
+    projectConfirmModalIn
+    0.18s
+    ease-out;
+}
+
+
+/* =========================================================
+   CONFIRMATION ANIMATION
+========================================================= */
+
+@keyframes projectConfirmModalIn {
+  from {
+    opacity: 0;
+
+    transform:
+      translateY(5px)
+      scale(0.985);
+  }
+
+  to {
+    opacity: 1;
+
+    transform:
+      translateY(0)
+      scale(1);
+  }
+}
+
+
+/* =========================================================
+   CONFIRMATION CONTENT
+========================================================= */
+
+.projects-confirm-content {
+  min-width: 0;
+}
+
+.projects-confirm-content h2 {
+  margin: 0 0 6px;
+
+  color: var(--text-primary);
+
+  font-size: 15px;
+
+  font-weight: 800;
+
+  line-height: 1.25;
+
+  letter-spacing: -0.01em;
+}
+
+.projects-confirm-content p {
+  margin: 0;
+
+  text-align: center;
+
+  color: var(--text-secondary);
+
+  font-size: 10px;
+
+  line-height: 1.4;
+}
+
+.projects-confirm-content p + p {
+  margin-top: 4px;
+}
+
+.projects-confirm-content p strong {
+  color: var(--text-primary);
+
+  font-weight: 800;
+}
+
+
+/* =========================================================
+   CONFIRMATION FOOTER
+========================================================= */
+
+.projects-confirm-footer {
+  display: flex;
+
+  justify-content: center;
+  align-items: center;
+
+  gap: 6px;
+
+  margin-top: 14px;
+
+  padding-top: 10px;
+
+  border-top: 1px solid var(--border);
+}
+
+
+/* =========================================================
+   DELETE BUTTON
+========================================================= */
+
+.projects-confirm-delete {
+  min-height: 33px;
+
+  display: inline-flex;
+
+  align-items: center;
+  justify-content: center;
+
+  gap: 5px;
+
+  padding: 0 11px;
+
+  border: 1px solid #d64545;
+
+  border-radius: 7px;
+
+  background: #d64545;
+
+  color: #ffffff;
+
+  font-family: inherit;
+
+  font-size: 10px;
+
+  font-weight: 700;
+
+  cursor: pointer;
+
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    opacity 0.15s ease;
+}
+
+.projects-confirm-delete:hover:not(:disabled) {
+  background: #bd3838;
+
+  border-color: #bd3838;
+
+  box-shadow:
+    0 2px 7px rgba(214, 69, 69, 0.18);
+}
+
+.projects-confirm-delete:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.projects-confirm-delete:disabled {
+  opacity: 0.55;
+
+  cursor: not-allowed;
+}
+
+
+/* =========================================================
+   NOTIFICATION
+========================================================= */
+
+.projects-notification {
+  position: fixed;
+
+  right: 24px;
+  bottom: 24px;
+
+  z-index: 9999;
+
+  display: flex;
+
+  align-items: center;
+
+  gap: 10px;
+
+  min-width: 280px;
+  max-width: 420px;
+
+  box-sizing: border-box;
+
+  padding: 13px 16px;
+
+  border-radius: 10px;
+
+  font-size: 14px;
+
+  font-weight: 500;
+
+  box-shadow:
+    0 10px 30px rgba(0, 0, 0, 0.15);
+
+  animation:
+    projectNotificationIn
+    0.2s
+    ease-out;
+}
+
+
+/* =========================================================
+   NOTIFICATION SUCCESS
+========================================================= */
+
+.projects-notification.success {
+  background: #dcfce7;
+
+  color: #166534;
+
+  border: 1px solid #86efac;
+
+  box-shadow:
+    0 10px 30px rgba(22, 101, 52, 0.16);
+}
+
+
+/* =========================================================
+   NOTIFICATION ERROR
+========================================================= */
+
+.projects-notification.error {
+  background: #fee2e2;
+
+  color: #b91c1c;
+
+  border: 1px solid #fca5a5;
+
+  box-shadow:
+    0 10px 30px rgba(185, 28, 28, 0.12);
+}
+
+
+/* =========================================================
+   NOTIFICATION WARNING
+========================================================= */
+
+.projects-notification.warning {
+  background: #fef3c7;
+
+  color: #b45309;
+
+  border: 1px solid #fcd34d;
+
+  box-shadow:
+    0 10px 30px rgba(180, 83, 9, 0.12);
+}
+
+
+/* =========================================================
+   NOTIFICATION ANIMATION
+========================================================= */
+
+@keyframes projectNotificationIn {
+  from {
+    opacity: 0;
+
+    transform:
+      translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+
+    transform:
+      translateY(0);
+  }
+}
+
+
+/* =========================================================
+   FIELD ERRORS
+========================================================= */
+
+.projects-field-error {
+  display: block !important;
+
+  margin-top: 5px !important;
+
+  color: #dc2626 !important;
+
+  font-size: 13px !important;
+
+  line-height: 1.4 !important;
+
+  font-weight: 500 !important;
+}
+
+.has-field-error input {
+  border-color: #dc2626 !important;
+}
+
+.has-field-error input:focus {
+  border-color: #dc2626 !important;
+
+  box-shadow:
+    0 0 0 2px rgba(220, 38, 38, 0.12) !important;
+}
+
+.has-field-error textarea {
+  border-color: #dc2626 !important;
+}
+
+.has-field-error textarea:focus {
+  border-color: #dc2626 !important;
+
+  box-shadow:
+    0 0 0 2px rgba(220, 38, 38, 0.12) !important;
+}
+
+
+/* =========================================================
+   DARK MODE
+========================================================= */
+
+html.dark .project-status-menu button:hover {
+  background: #151c2c;
+
+  border-color: #263248;
+
+  color: #f8fafc;
+}
+
+html.dark .project-status-menu button.active {
+  background: #4f46e5;
+
+  border-color: #4f46e5;
+
+  color: #ffffff;
+
+  box-shadow:
+    0 2px 6px rgba(79, 70, 229, 0.20);
+}
+
+
+/* =========================================================
+   DARK MODE — TABLE
+========================================================= */
+
+html.dark .project-table-card {
+  background: var(--surface);
+
+  border-color: var(--border);
+}
+
+html.dark .project-table thead {
+  background: #151c2c;
+}
+
+html.dark .project-table tbody tr {
+  background: var(--surface);
+}
+
+html.dark .project-table tbody tr:hover {
+  background: #151c2c;
+}
+
+
+/* =========================================================
+   DARK MODE — STATUS
+========================================================= */
+
+html.dark .project-status-a_preparer {
+  background: #172554;
+
+  color: #93c5fd;
+}
+
+html.dark .project-status-en_cours {
+  background: #2e1f4d;
+
+  color: #c4b5fd;
+}
+
+html.dark .project-status-termine {
+  background: #1e293b;
+
+  color: #94a3b8;
+}
+
+
+/* =========================================================
+   DARK MODE — ACTION VIEW
+========================================================= */
+
+html.dark .project-action-view {
+  color: #93c5fd;
+}
+
+html.dark .project-action-view:hover {
+  background: #172554;
+  border-color: #1e40af;
+  color: #bfdbfe;
+}
+
+
+/* =========================================================
+   DARK MODE — ACTION EDIT
+========================================================= */
+
+html.dark .project-action-edit {
+  color: #c4b5fd;
+}
+
+html.dark .project-action-edit:hover {
+  background: #2e1f4d;
+  border-color: #6d28d9;
+  color: #ddd6fe;
+}
+
+
+/* =========================================================
+   DARK MODE — ACTION DELETE
+========================================================= */
+
+html.dark .project-action-delete {
+  color: #f87171;
+}
+
+html.dark .project-action-delete:hover {
+  background: #450a0a;
+  border-color: #991b1b;
+  color: #fca5a5;
+}
+
+
+/* =========================================================
+   DARK MODE — PAGINATION
+========================================================= */
+
+html.dark .projects-pagination button {
+  background: var(--surface);
+
+  border-color: var(--border);
+
+  color: var(--text-primary);
+}
+
+html.dark .projects-pagination button:hover:not(:disabled) {
+  background: #151c2c;
+
+  border-color: #263248;
+
+  box-shadow:
+    0 2px 7px rgba(0, 0, 0, 0.22);
+}
+
+html.dark .projects-pagination-info {
+  color: var(--text-secondary);
+}
+
+
+/* =========================================================
+   DARK MODE — NOTIFICATION
+========================================================= */
+
+html.dark .projects-notification {
+  box-shadow:
+    0 10px 30px rgba(0, 0, 0, 0.35);
+}
+
+html.dark .projects-notification.success {
+  background: #14532d;
+  color: #bbf7d0;
+  border-color: #22c55e;
+}
+
+html.dark .projects-notification.error {
+  background: #450a0a;
+  color: #fecaca;
+  border-color: #ef4444;
+}
+
+html.dark .projects-notification.warning {
+  background: #451a03;
+  color: #fde68a;
+  border-color: #f59e0b;
+}
+
+
+/* =========================================================
+   DARK MODE — DELETE MODAL
+========================================================= */
+
+html.dark .projects-delete-overlay {
+  background: rgba(2, 6, 23, 0.68);
+}
+
+html.dark .projects-confirm-modal {
+  background: var(--surface);
+
+  border-color: var(--border);
+
+  box-shadow:
+    0 16px 45px rgba(0, 0, 0, 0.38);
+}
+
+html.dark .projects-confirm-icon {
+  background: #351b1f;
+  color: #f87171;
+}
+
+html.dark .projects-confirm-delete {
+  background: #dc4545;
+  border-color: #dc4545;
+}
+
+html.dark .projects-confirm-delete:hover:not(:disabled) {
+  background: #c63b3b;
+  border-color: #c63b3b;
+}
+
+
+/* =========================================================
+   HIDE SCROLLBAR
+========================================================= */
+
+.projects-page,
+.projects-page * {
+  scrollbar-width: none;
+}
+
+.projects-page::-webkit-scrollbar,
+.projects-page *::-webkit-scrollbar {
+  display: none;
+}
+
+
+/* =========================================================
+   RESPONSIVE — TABLET
+========================================================= */
+
+@media (max-width: 900px) {
+  .projects-page {
+    max-width: 100%;
+  }
+
+  .project-table {
+    min-width: 720px;
+  }
+
+  .project-table th,
+  .project-table td {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+}
+
+
+/* =========================================================
+   RESPONSIVE — MOBILE
+========================================================= */
+
+@media (max-width: 700px) {
+  .projects-page {
+    padding: 6px 10px 16px;
+  }
+
+  .projects-header {
+    flex-direction: column;
+
+    gap: 8px;
+
+    margin-top: -1px;
+  }
+
+  .projects-actions {
+    width: 100%;
+  }
+
+  .projects-actions .btn {
+    width: 100%;
+  }
+
+  .project-status-menu {
+    width: 100%;
+
+    max-width: 100%;
+
+    gap: 4px;
+
+    margin-bottom: 8px;
+  }
+
+  .project-status-menu button {
+    flex: 0 0 auto;
+
+    min-width: 82px;
+
+    height: 30px;
+
+    padding: 0 9px;
+
+    font-size: 9px;
+  }
+
+  .project-table-card {
+    border-radius: 8px;
+  }
+
+  .project-table {
+    min-width: 720px;
+  }
+
+  .project-table th {
+    height: 38px;
+
+    padding: 0 9px;
+
+    font-size: 9px;
+  }
+
+  .project-table td {
+    height: 48px;
+
+    padding: 6px 9px;
+
+    font-size: 9px;
+  }
+
+  .project-table-name {
+    font-size: 10px;
+  }
+
+  .project-table-date,
+  .project-table-location {
+    font-size: 9px;
+  }
+
+  .project-action-btn {
+    width: 27px;
+    height: 27px;
+  }
+}
+
+
+/* =========================================================
+   MOBILE — PAGINATION / MODAL
+========================================================= */
+
+@media (max-width: 500px) {
+  .projects-date-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .projects-modal {
+    padding: 14px;
+  }
+
+  .project-section-head {
+    align-items: flex-start;
+  }
+
+  .project-section-head h2 {
+    font-size: 13px;
+  }
+
+  .project-section-head p {
+    font-size: 9px;
+  }
+
+  /* Pagination mbola left/right */
+  .projects-pagination {
+    align-items: center;
+    justify-content: space-between;
+
+    gap: 5px;
+
+    margin-top: 12px;
+
+    padding: 7px 0;
+  }
+
+  .projects-pagination button {
+    min-width: 70px;
+
+    height: 30px;
+
+    padding: 0 9px;
+
+    font-size: 9px;
+  }
+
+  .projects-pagination-info {
+    min-width: 62px;
+
+    font-size: 9px;
+  }
+
+  .projects-pagination-navigation {
+    gap: 5px;
+    margin-left: auto;
+  }
+
+  .projects-notification {
+    right: 10px;
+
+    left: 10px;
+
+    bottom: 12px;
+
+    min-width: 0;
+
+    max-width: none;
+
+    padding: 11px 13px;
+
+    border-radius: 9px;
+
+    font-size: 12px;
+  }
+
+  .projects-delete-overlay {
+    padding: 10px;
+  }
+
+  .projects-confirm-modal {
+    width: 100%;
+
+    padding: 15px;
+
+    border-radius: 10px;
+  }
+
+  .projects-confirm-content h2 {
+    font-size: 14px;
+  }
+
+  .projects-confirm-content p {
+    font-size: 10px;
+  }
+
+  .projects-confirm-footer {
+    margin-top: 13px;
+
+    padding-top: 10px;
+
+    gap: 6px;
+  }
+
+  .projects-confirm-footer .btn,
+  .projects-confirm-delete {
+    min-height: 34px;
+  }
+}
+
+
+/* =========================================================
+   VERY SMALL MOBILE
+========================================================= */
+
+@media (max-width: 420px) {
+  .projects-page {
+    padding: 5px 8px 14px;
+  }
+
+  .projects-header h1 {
+    font-size: 18px;
+  }
+
+  .project-status-menu {
+    gap: 3px;
+  }
+
+  .project-status-menu button {
+    min-width: 78px;
+
+    height: 29px;
+
+    padding: 0 8px;
+
+    font-size: 9px;
+  }
+
+  .project-action-btn {
+    width: 25px;
+    height: 25px;
+  }
+}
+
+
+/* =========================================================
+   VERY SMALL — PAGINATION
+========================================================= */
+
+@media (max-width: 380px) {
+  .projects-pagination {
+    gap: 4px;
+  }
+
+  .projects-pagination button {
+    min-width: 64px;
+
+    height: 29px;
+
+    padding: 0 7px;
+
+    font-size: 9px;
+  }
+
+  .projects-pagination-info {
+    min-width: 55px;
+
+    font-size: 8px;
+  }
+
+  .projects-pagination-navigation {
+    gap: 4px;
+  }
+
+  .projects-confirm-footer {
+    flex-direction: column-reverse;
+
+    align-items: stretch;
+  }
+
+  .projects-confirm-footer .btn,
+  .projects-confirm-delete {
+    width: 100%;
+  }
+}
+
+
+/* =========================================================
+   TABLE TOUCH / MOBILE SCROLL
+========================================================= */
+
+@media (hover: none) {
+  .project-table tbody tr:hover {
+    background: var(--surface);
+  }
+
+  .project-action-btn:hover {
+    transform: none;
+
+    box-shadow: none;
+  }
+}

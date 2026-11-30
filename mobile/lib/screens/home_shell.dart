@@ -9,7 +9,6 @@ import 'dashboard_screen.dart';
 import 'inventory_screen.dart';
 import 'login_screen.dart';
 import 'projects_screen.dart';
-import 'scan_screen.dart';
 import 'emprunts_screen.dart';
 import 'profile_screen.dart';
 import 'users_screen.dart';
@@ -26,6 +25,16 @@ class _HomeShellState extends State<HomeShell>
     with WidgetsBindingObserver {
   int _selectedIndex = 0;
 
+  // ================================================================
+  // FILTRE INITIAL INVENTAIRE
+  // ================================================================
+
+  String? _inventoryInitialStatut;
+
+  // ================================================================
+  // NOTIFICATIONS
+  // ================================================================
+
   int _unreadNotifications = 0;
   Timer? _notificationTimer;
 
@@ -39,7 +48,6 @@ class _HomeShellState extends State<HomeShell>
 
     _loadUnreadNotifications();
 
-    // Vérification périodique des nouvelles notifications.
     _notificationTimer = Timer.periodic(
       const Duration(seconds: 30),
       (_) {
@@ -60,7 +68,9 @@ class _HomeShellState extends State<HomeShell>
   // ================================================================
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
+  void didChangeAppLifecycleState(
+    AppLifecycleState state,
+  ) {
     if (state == AppLifecycleState.resumed) {
       _loadUnreadNotifications();
     }
@@ -100,8 +110,8 @@ class _HomeShellState extends State<HomeShell>
         }
       }
     } catch (_) {
-      // On ne bloque pas l'application si le serveur
-      // n'est momentanément pas disponible.
+      // On ne bloque pas l'application
+      // si le serveur est indisponible.
     }
   }
 
@@ -113,8 +123,6 @@ class _HomeShellState extends State<HomeShell>
       ),
     );
 
-    // Après retour de NotificationScreen,
-    // on actualise le nombre des notifications non lues.
     await _loadUnreadNotifications();
   }
 
@@ -170,16 +178,37 @@ class _HomeShellState extends State<HomeShell>
   }
 
   // ================================================================
+  // OUVRIR MAINTENANCE
+  // ================================================================
+
+  void _openMaintenance() {
+    setState(() {
+      _inventoryInitialStatut = 'maintenance';
+      _selectedIndex = 1;
+    });
+  }
+
+  // ================================================================
   // PAGES PRINCIPALES
   // ================================================================
 
-  List<Widget> get _pages => const [
-        DashboardScreen(),
-        InventoryScreen(),
-        ProjectsScreen(),
-        EmpruntsScreen(),
-        ProfileScreen(),
-        UsersScreen(),
+  List<Widget> get _pages => [
+        DashboardScreen(
+          onOpenMaintenance: _openMaintenance,
+        ),
+
+        InventoryScreen(
+          key: ValueKey(_inventoryInitialStatut),
+          initialStatut: _inventoryInitialStatut,
+        ),
+
+        const ProjectsScreen(),
+
+        const EmpruntsScreen(),
+
+        const ProfileScreen(),
+
+        const UsersScreen(),
       ];
 
   // ================================================================
@@ -190,16 +219,22 @@ class _HomeShellState extends State<HomeShell>
     switch (_selectedIndex) {
       case 0:
         return 'Accueil';
+
       case 1:
         return 'Inventaire';
+
       case 2:
         return 'Projets';
+
       case 3:
         return 'Emprunts';
+
       case 4:
         return 'Profil';
+
       case 5:
         return 'Utilisateurs';
+
       default:
         return 'Gestion Matériel';
     }
@@ -212,6 +247,19 @@ class _HomeShellState extends State<HomeShell>
   void _selectPage(int index) {
     Navigator.pop(context);
 
+    // --------------------------------------------------------------
+    // INVENTAIRE
+    // --------------------------------------------------------------
+
+    if (index == 1) {
+      setState(() {
+        _inventoryInitialStatut = null;
+        _selectedIndex = 1;
+      });
+
+      return;
+    }
+
     if (_selectedIndex == index) {
       return;
     }
@@ -219,19 +267,6 @@ class _HomeShellState extends State<HomeShell>
     setState(() {
       _selectedIndex = index;
     });
-  }
-
-  // ================================================================
-  // SCANNER QR
-  // ================================================================
-
-  Future<void> _openScanner() async {
-    await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => const ScanScreen(),
-      ),
-    );
   }
 
   // ================================================================
@@ -249,7 +284,6 @@ class _HomeShellState extends State<HomeShell>
           ),
           onPressed: _openNotifications,
         ),
-
         if (_unreadNotifications > 0)
           Positioned(
             right: 3,
@@ -268,8 +302,8 @@ class _HomeShellState extends State<HomeShell>
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(
                   color: Theme.of(context)
-                      .appBarTheme
-                      .backgroundColor ??
+                          .appBarTheme
+                          .backgroundColor ??
                       Theme.of(context)
                           .colorScheme
                           .surface,
@@ -335,20 +369,11 @@ class _HomeShellState extends State<HomeShell>
         ),
 
         // ----------------------------------------------------------
-        // NOTIFICATIONS + QR SCANNER
+        // NOTIFICATIONS
         // ----------------------------------------------------------
 
         actions: [
           _notificationButton(),
-
-          IconButton(
-            tooltip: 'Scanner QR',
-            icon: const Icon(
-              Icons.qr_code_scanner_rounded,
-            ),
-            onPressed: _openScanner,
-          ),
-
           const SizedBox(width: 6),
         ],
       ),
@@ -430,9 +455,10 @@ class _HomeShellState extends State<HomeShell>
                 ),
                 children: [
                   // ==================================================
-                  // ACCUEIL
+                  // MENU PRINCIPAUX
                   // ==================================================
 
+                  // ACCUEIL
                   _drawerItem(
                     context,
                     icon: Icons.dashboard_outlined,
@@ -442,10 +468,7 @@ class _HomeShellState extends State<HomeShell>
                     onTap: () => _selectPage(0),
                   ),
 
-                  // ==================================================
                   // INVENTAIRE
-                  // ==================================================
-
                   _drawerItem(
                     context,
                     icon: Icons.inventory_2_outlined,
@@ -456,10 +479,7 @@ class _HomeShellState extends State<HomeShell>
                     onTap: () => _selectPage(1),
                   ),
 
-                  // ==================================================
                   // PROJETS
-                  // ==================================================
-
                   _drawerItem(
                     context,
                     icon: Icons.movie_creation_outlined,
@@ -470,10 +490,7 @@ class _HomeShellState extends State<HomeShell>
                     onTap: () => _selectPage(2),
                   ),
 
-                  // ==================================================
                   // EMPRUNTS
-                  // ==================================================
-
                   _drawerItem(
                     context,
                     icon: Icons.assignment_return_outlined,
@@ -484,6 +501,34 @@ class _HomeShellState extends State<HomeShell>
                     selected: _selectedIndex == 3,
                     onTap: () => _selectPage(3),
                   ),
+
+                  // UTILISATEURS - ADMIN UNIQUEMENT
+                  if (isAdmin) ...[
+                    _drawerItem(
+                      context,
+                      icon: Icons.manage_accounts_outlined,
+                      activeIcon:
+                          Icons.manage_accounts_rounded,
+                      title: 'Utilisateurs',
+                      subtitle: 'Gestion des comptes',
+                      selected: _selectedIndex == 5,
+                      onTap: () => _selectPage(5),
+                    ),
+                  ],
+
+                  // ==================================================
+                  // ESPACE ENTRE LES DEUX GROUPES
+                  // ==================================================
+
+                  const SizedBox(height: 18),
+
+                  const Divider(
+                    indent: 12,
+                    endIndent: 12,
+                    height: 1,
+                  ),
+
+                  const SizedBox(height: 18),
 
                   // ==================================================
                   // PROFIL
@@ -500,43 +545,7 @@ class _HomeShellState extends State<HomeShell>
                   ),
 
                   // ==================================================
-                  // UTILISATEURS - ADMIN UNIQUEMENT
-                  // ==================================================
-
-                  if (isAdmin) ...[
-                    const SizedBox(height: 8),
-
-                    const Divider(
-                      indent: 12,
-                      endIndent: 12,
-                    ),
-
-                    const SizedBox(height: 8),
-
-                    _drawerItem(
-                      context,
-                      icon: Icons.manage_accounts_outlined,
-                      activeIcon:
-                          Icons.manage_accounts_rounded,
-                      title: 'Utilisateurs',
-                      subtitle: 'Gestion des comptes',
-                      selected: _selectedIndex == 5,
-                      onTap: () => _selectPage(5),
-                    ),
-                  ],
-
-                  const SizedBox(height: 8),
-
-                  if (!isAdmin)
-                    const Divider(
-                      indent: 12,
-                      endIndent: 12,
-                    ),
-
-                  const SizedBox(height: 8),
-
-                  // ==================================================
-                  // DARK / LIGHT
+                  // MODE SOMBRE / CLAIR
                   // ==================================================
 
                   ValueListenableBuilder<bool>(
@@ -594,6 +603,20 @@ class _HomeShellState extends State<HomeShell>
                       );
                     },
                   ),
+
+                  // ==================================================
+                  // ESPACE AVANT DÉCONNEXION
+                  // ==================================================
+
+                  const SizedBox(height: 12),
+
+                  const Divider(
+                    indent: 12,
+                    endIndent: 12,
+                    height: 1,
+                  ),
+
+                  const SizedBox(height: 12),
                 ],
               ),
             ),
@@ -812,7 +835,6 @@ class _HomeShellState extends State<HomeShell>
       case 'utilisateur':
         return 'Utilisateur simple';
 
-      // Compatibilité avec anciennes données
       case 'technicien':
         return 'Équipe';
 
