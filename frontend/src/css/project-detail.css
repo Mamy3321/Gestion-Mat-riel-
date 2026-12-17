@@ -301,6 +301,7 @@ html.dark .project-material-remove:hover {
   width: 100%;
   overflow-x: auto;
   overflow-y: hidden;
+  margin-top: -20px;
   border: 1px solid var(--border);
   border-radius: 0 0 14px 14px;
   background: var(--surface);
@@ -325,7 +326,7 @@ html.dark .project-material-remove:hover {
 
 .project-material-table {
   width: 100%;
-  min-width: 1120px;
+  /* min-width: 1120px; */
   border-collapse: separate;
   border-spacing: 0;
   table-layout: auto;
@@ -367,6 +368,8 @@ html.dark .project-material-remove:hover {
 .project-material-table tbody td {
   height: 68px;
   padding: 10px 14px;
+  padding-top: -5px;
+  padding-bottom: -5px;
   border-bottom: 1px solid var(--border);
   background: var(--surface);
   color: var(--text-primary);
@@ -396,7 +399,7 @@ html.dark .project-material-remove:hover {
 ========================================================= */
 
 .project-material-name-cell {
-  min-width: 210px;
+  min-width: 100px;
 }
 
 .project-material-name {
@@ -570,12 +573,12 @@ html.dark
 ========================================================= */
 
 .project-material-actions-head {
-  min-width: 205px;
+  min-width: 100px;
   text-align: center !important;
 }
 
 .project-material-actions-cell {
-  min-width: 205px;
+  min-width: 100px;
   text-align: right;
   white-space: nowrap;
 }
@@ -583,6 +586,7 @@ html.dark
 .project-material-actions {
   display: inline-flex;
   align-items: center;
+  margin-left: -100px;
   justify-content: flex-end;
   gap: 6px;
 }

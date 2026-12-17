@@ -42,15 +42,12 @@ class _EmpruntDetailScreenState
   // HELPERS
   // ============================================================
 
-  String _stringValue(
-    dynamic value,
-  ) {
+  String _stringValue(dynamic value) {
     return value?.toString().trim() ?? '';
   }
 
   String _borrowerName() {
-    final direct =
-        _stringValue(
+    final direct = _stringValue(
       _emprunt['nom_emprunteur'],
     );
 
@@ -58,12 +55,10 @@ class _EmpruntDetailScreenState
       return direct;
     }
 
-    final emprunteur =
-        _emprunt['emprunteur'];
+    final emprunteur = _emprunt['emprunteur'];
 
     if (emprunteur is Map) {
-      final nom =
-          _stringValue(
+      final nom = _stringValue(
         emprunteur['nom'],
       );
 
@@ -71,8 +66,7 @@ class _EmpruntDetailScreenState
         return nom;
       }
 
-      final name =
-          _stringValue(
+      final name = _stringValue(
         emprunteur['name'],
       );
 
@@ -80,8 +74,7 @@ class _EmpruntDetailScreenState
         return name;
       }
 
-      final username =
-          _stringValue(
+      final username = _stringValue(
         emprunteur['username'],
       );
 
@@ -89,8 +82,7 @@ class _EmpruntDetailScreenState
         return username;
       }
 
-      final fullName =
-          _stringValue(
+      final fullName = _stringValue(
         emprunteur['full_name'],
       );
 
@@ -103,12 +95,10 @@ class _EmpruntDetailScreenState
   }
 
   String _materialName() {
-    final materiel =
-        _emprunt['materiel'];
+    final materiel = _emprunt['materiel'];
 
     if (materiel is Map) {
-      final nom =
-          _stringValue(
+      final nom = _stringValue(
         materiel['nom'],
       );
 
@@ -116,8 +106,7 @@ class _EmpruntDetailScreenState
         return nom;
       }
 
-      final name =
-          _stringValue(
+      final name = _stringValue(
         materiel['name'],
       );
 
@@ -126,8 +115,7 @@ class _EmpruntDetailScreenState
       }
     }
 
-    final direct =
-        _stringValue(
+    final direct = _stringValue(
       _emprunt['materiel_nom'],
     );
 
@@ -135,8 +123,7 @@ class _EmpruntDetailScreenState
       return direct;
     }
 
-    final materialName =
-        _stringValue(
+    final materialName = _stringValue(
       _emprunt['material_name'],
     );
 
@@ -153,9 +140,7 @@ class _EmpruntDetailScreenState
     ).toLowerCase();
   }
 
-  String _statutLabel(
-    String statut,
-  ) {
+  String _statutLabel(String statut) {
     switch (statut) {
       case 'planifie':
       case 'planifiee':
@@ -182,17 +167,12 @@ class _EmpruntDetailScreenState
         return 'Annulé';
 
       default:
-        return statut.isEmpty
-            ? 'Inconnu'
-            : statut;
+        return statut.isEmpty ? 'Inconnu' : statut;
     }
   }
 
-  Color _statutColor(
-    String statut,
-  ) {
-    final scheme =
-        Theme.of(context).colorScheme;
+  Color _statutColor(String statut) {
+    final scheme = Theme.of(context).colorScheme;
 
     switch (statut) {
       case 'planifie':
@@ -246,29 +226,22 @@ class _EmpruntDetailScreenState
         statut == 'retard';
   }
 
-  String _formatApiDate(
-    dynamic value,
-  ) {
+  String _formatApiDate(dynamic value) {
     if (value == null) {
       return '—';
     }
 
-    final raw =
-        value.toString().trim();
+    final raw = value.toString().trim();
 
-    if (raw.isEmpty ||
-        raw == 'null') {
+    if (raw.isEmpty || raw == 'null') {
       return '—';
     }
 
     try {
-      final date =
-          DateTime.parse(raw).toLocal();
+      final date = DateTime.parse(raw).toLocal();
 
       String two(int value) {
-        return value
-            .toString()
-            .padLeft(2, '0');
+        return value.toString().padLeft(2, '0');
       }
 
       return '${two(date.day)}/${two(date.month)}/${date.year}'
@@ -283,9 +256,7 @@ class _EmpruntDetailScreenState
   // ============================================================
 
   int? _empruntServerId() {
-    final id =
-        _emprunt['server_id'] ??
-            _emprunt['id'];
+    final id = _emprunt['server_id'] ?? _emprunt['id'];
 
     if (id == null) {
       return null;
@@ -299,9 +270,7 @@ class _EmpruntDetailScreenState
       return id.toInt();
     }
 
-    return int.tryParse(
-      id.toString(),
-    );
+    return int.tryParse(id.toString());
   }
 
   // ============================================================
@@ -309,12 +278,10 @@ class _EmpruntDetailScreenState
   // ============================================================
 
   int? _materialId() {
-    final material =
-        _emprunt['materiel'];
+    final material = _emprunt['materiel'];
 
     if (material is Map) {
-      final id =
-          int.tryParse(
+      final id = int.tryParse(
         material['id']?.toString() ?? '',
       );
 
@@ -322,8 +289,7 @@ class _EmpruntDetailScreenState
         return id;
       }
     } else if (material != null) {
-      final id =
-          int.tryParse(
+      final id = int.tryParse(
         material.toString(),
       );
 
@@ -333,52 +299,78 @@ class _EmpruntDetailScreenState
     }
 
     return int.tryParse(
-      _emprunt['materiel_id']
-              ?.toString() ??
-          '',
+      _emprunt['materiel_id']?.toString() ?? '',
     );
   }
 
   // ============================================================
   // LOAD MATERIAL DETAIL
+  //
+  // ONLINE  : API / PostgreSQL PRIORITAIRE
+  // OFFLINE : SQLite PRIORITAIRE
   // ============================================================
 
-  Future<Map<String, dynamic>?>
-      _loadMaterialDetail() async {
-    final materialId =
-        _materialId();
+  Future<Map<String, dynamic>?> _loadMaterialDetail() async {
+    final materialId = _materialId();
 
     if (materialId == null) {
       return null;
     }
 
     // ========================================================
-    // SQLITE
+    // ONLINE
+    // ========================================================
+
+    if (!Api.isOffline) {
+      try {
+        final result = await Api.get(
+          '/materiels/$materialId/',
+          cache: false,
+        );
+
+        if (result is Map) {
+          final serverMaterial =
+              Map<String, dynamic>.from(result);
+
+          // Le serveur est la source de vérité.
+          // On synchronise également le cache local afin
+          // que les données restent disponibles hors ligne.
+          try {
+            await MaterielRepository.instance.syncFromServer();
+          } catch (_) {
+            // Le détail serveur reste prioritaire même si
+            // la mise à jour du cache échoue.
+          }
+
+          return serverMaterial;
+        }
+      } catch (_) {
+        // Si la requête serveur échoue, on tente le cache local.
+      }
+    }
+
+    // ========================================================
+    // OFFLINE / FALLBACK SQLITE
     // ========================================================
 
     try {
       final localMaterial =
-          await MaterielRepository
-              .instance
-              .getLocalByServerId(
+          await MaterielRepository.instance.getLocalByServerId(
         materialId,
       );
 
       if (localMaterial != null) {
         Map<String, dynamic> localData = {};
 
-        final rawData =
-            localMaterial['donnees'];
+        final rawData = localMaterial['donnees'];
 
         if (rawData is String &&
             rawData.trim().isNotEmpty) {
           try {
-            final decoded =
-                jsonDecode(rawData);
+            final decoded = jsonDecode(rawData);
 
             if (decoded is Map) {
-              localData =
-                  Map<String, dynamic>.from(
+              localData = Map<String, dynamic>.from(
                 decoded,
               );
             }
@@ -386,42 +378,28 @@ class _EmpruntDetailScreenState
             localData = {};
           }
         } else if (rawData is Map) {
-          localData =
-              Map<String, dynamic>.from(
+          localData = Map<String, dynamic>.from(
             rawData,
           );
         }
 
         if (localData.isEmpty) {
-          localData =
-              <String, dynamic>{
-            'id':
-                localMaterial['server_id'],
-            'nom':
-                localMaterial['nom'],
-            'categorie':
-                localMaterial['categorie'],
+          localData = <String, dynamic>{
+            'id': localMaterial['server_id'],
+            'nom': localMaterial['nom'],
+            'categorie': localMaterial['categorie'],
             'categorie_nom':
                 localMaterial['categorie_nom'],
-            'marque':
-                localMaterial['marque'],
-            'modele':
-                localMaterial['modele'],
+            'marque': localMaterial['marque'],
+            'modele': localMaterial['modele'],
             'numero_serie':
                 localMaterial['numero_serie'],
-            'qr_code':
-                localMaterial['qr_code'],
-            'statut':
-                localMaterial['statut'],
-            'etat':
-                localMaterial['etat'],
+            'qr_code': localMaterial['qr_code'],
+            'statut': localMaterial['statut'],
+            'etat': localMaterial['etat'],
             'loue_a_tiers':
-                (localMaterial[
-                            'loue_a_tiers'] ??
-                        0) ==
-                    1,
-            'kit_parent':
-                localMaterial['kit_parent'],
+                (localMaterial['loue_a_tiers'] ?? 0) == 1,
+            'kit_parent': localMaterial['kit_parent'],
           };
         }
 
@@ -430,68 +408,45 @@ class _EmpruntDetailScreenState
         // ======================================================
 
         final children =
-            await MaterielRepository
-                .instance
-                .getLocalChildren(
+            await MaterielRepository.instance.getLocalChildren(
           materialId,
         );
 
         if (children.isNotEmpty) {
-          localData['accessoires'] =
-              children.map(
+          localData['accessoires'] = children.map(
             (child) {
-              final childData =
-                  <String, dynamic>{
-                'id':
-                    child['server_id'],
-                'nom':
-                    child['nom'],
-                'categorie':
-                    child['categorie'],
+              final childData = <String, dynamic>{
+                'id': child['server_id'],
+                'nom': child['nom'],
+                'categorie': child['categorie'],
                 'categorie_nom':
                     child['categorie_nom'],
-                'marque':
-                    child['marque'],
-                'modele':
-                    child['modele'],
+                'marque': child['marque'],
+                'modele': child['modele'],
                 'numero_serie':
                     child['numero_serie'],
-                'qr_code':
-                    child['qr_code'],
-                'statut':
-                    child['statut'],
-                'etat':
-                    child['etat'],
+                'qr_code': child['qr_code'],
+                'statut': child['statut'],
+                'etat': child['etat'],
                 'loue_a_tiers':
-                    (child[
-                                'loue_a_tiers'] ??
-                            0) ==
-                        1,
-                'kit_parent':
-                    child['kit_parent'],
+                    (child['loue_a_tiers'] ?? 0) == 1,
+                'kit_parent': child['kit_parent'],
               };
 
-              final childRaw =
-                  child['donnees'];
+              final childRaw = child['donnees'];
 
               if (childRaw is String &&
-                  childRaw
-                      .trim()
-                      .isNotEmpty) {
+                  childRaw.trim().isNotEmpty) {
                 try {
-                  final decoded =
-                      jsonDecode(childRaw);
+                  final decoded = jsonDecode(childRaw);
 
                   if (decoded is Map) {
                     childData.addAll(
-                      Map<String, dynamic>.from(
-                        decoded,
-                      ),
+                      Map<String, dynamic>.from(decoded),
                     );
 
-                    // Important :
-                    // on conserve le QR venant
-                    // directement de SQLite.
+                    // Le QR SQLite reste prioritaire en mode
+                    // hors ligne pour identifier l'accessoire.
                     childData['qr_code'] =
                         child['qr_code'];
                   }
@@ -514,34 +469,13 @@ class _EmpruntDetailScreenState
 
         return localData;
       }
-    } catch (_) {
-      // Continue avec le serveur.
-    }
-
-    // ========================================================
-    // SERVEUR
-    // ========================================================
-
-    try {
-      final result =
-          await Api.get(
-        '/materiels/$materialId/',
-        cache: false,
-      );
-
-      if (result is Map) {
-        return Map<String, dynamic>.from(
-          result,
-        );
-      }
     } catch (_) {}
 
     // ========================================================
-    // FALLBACK EMPRUNT
+    // FALLBACK DONNÉES DE L'EMPRUNT
     // ========================================================
 
-    final material =
-        _emprunt['materiel'];
+    final material = _emprunt['materiel'];
 
     if (material is Map) {
       return Map<String, dynamic>.from(
@@ -556,24 +490,20 @@ class _EmpruntDetailScreenState
   // FLATTEN EQUIPMENT
   // ============================================================
 
-  List<Map<String, dynamic>>
-      _flattenEquipment(
+  List<Map<String, dynamic>> _flattenEquipment(
     Map<String, dynamic> material,
   ) {
-    final result =
-        <Map<String, dynamic>>[];
+    final result = <Map<String, dynamic>>[];
 
     void addMaterial(
       Map<String, dynamic> item,
     ) {
       result.add(item);
 
-      final accessoires =
-          item['accessoires'];
+      final accessoires = item['accessoires'];
 
       if (accessoires is List) {
-        for (final accessoire
-            in accessoires) {
+        for (final accessoire in accessoires) {
           if (accessoire is Map) {
             addMaterial(
               Map<String, dynamic>.from(
@@ -593,8 +523,7 @@ class _EmpruntDetailScreenState
   String _equipmentName(
     Map<String, dynamic> material,
   ) {
-    final nom =
-        _stringValue(
+    final nom = _stringValue(
       material['nom'],
     );
 
@@ -602,13 +531,11 @@ class _EmpruntDetailScreenState
       return 'Équipement';
     }
 
-    final marque =
-        _stringValue(
+    final marque = _stringValue(
       material['marque'],
     );
 
-    final modele =
-        _stringValue(
+    final modele = _stringValue(
       material['modele'],
     );
 
@@ -643,22 +570,18 @@ class _EmpruntDetailScreenState
       return null;
     }
 
-    final result =
-        await Navigator.push<String>(
+    final result = await Navigator.push<String>(
       context,
       MaterialPageRoute(
-        builder: (_) =>
-            const QrScannerScreen(),
+        builder: (_) => const QrScannerScreen(),
       ),
     );
 
-    if (!mounted ||
-        result == null) {
+    if (!mounted || result == null) {
       return null;
     }
 
-    final qr =
-        result.trim();
+    final qr = result.trim();
 
     if (qr.isEmpty) {
       return null;
@@ -674,16 +597,13 @@ class _EmpruntDetailScreenState
   Future<bool> _controleManuelEquipements(
     List<Map<String, dynamic>> equipments,
   ) async {
-    if (equipments.isEmpty ||
-        !mounted) {
+    if (equipments.isEmpty || !mounted) {
       return false;
     }
 
-    final checked =
-        <int>{};
+    final checked = <int>{};
 
-    final result =
-        await showDialog<bool>(
+    final result = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) {
@@ -693,20 +613,16 @@ class _EmpruntDetailScreenState
             setDialogState,
           ) {
             final allChecked =
-                checked.length ==
-                    equipments.length;
+                checked.length == equipments.length;
 
             return AlertDialog(
               title: Row(
                 children: [
                   Icon(
                     Icons.fact_check_outlined,
-                    color:
-                        Theme.of(
+                    color: Theme.of(
                       dialogContext,
-                    )
-                            .colorScheme
-                            .primary,
+                    ).colorScheme.primary,
                   ),
                   const SizedBox(width: 10),
                   const Expanded(
@@ -720,8 +636,7 @@ class _EmpruntDetailScreenState
                 width: 560,
                 child: SingleChildScrollView(
                   child: Column(
-                    mainAxisSize:
-                        MainAxisSize.min,
+                    mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment:
                         CrossAxisAlignment.start,
                     children: [
@@ -741,52 +656,36 @@ class _EmpruntDetailScreenState
                       ),
                       const SizedBox(height: 14),
                       Container(
-                        width:
-                            double.infinity,
-                        padding:
-                            const EdgeInsets.all(
-                          12,
-                        ),
-                        decoration:
-                            BoxDecoration(
-                          color:
-                              allChecked
-                                  ? Colors.green
-                                      .withValues(
-                                      alpha: 0.10,
-                                    )
-                                  : Colors.orange
-                                      .withValues(
-                                      alpha: 0.10,
-                                    ),
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: allChecked
+                              ? Colors.green.withValues(
+                                  alpha: 0.10,
+                                )
+                              : Colors.orange.withValues(
+                                  alpha: 0.10,
+                                ),
                           borderRadius:
-                              BorderRadius.circular(
-                            10,
-                          ),
+                              BorderRadius.circular(10),
                         ),
                         child: Row(
                           children: [
                             Icon(
                               allChecked
-                                  ? Icons
-                                      .check_circle
-                                  : Icons
-                                      .pending_actions,
-                              color:
-                                  allChecked
-                                      ? Colors.green
-                                      : Colors.orange,
+                                  ? Icons.check_circle
+                                  : Icons.pending_actions,
+                              color: allChecked
+                                  ? Colors.green
+                                  : Colors.orange,
                             ),
-                            const SizedBox(
-                              width: 10,
-                            ),
+                            const SizedBox(width: 10),
                             Expanded(
                               child: Text(
                                 '${checked.length} / '
                                 '${equipments.length} '
                                 'élément(s) contrôlé(s)',
-                                style:
-                                    const TextStyle(
+                                style: const TextStyle(
                                   fontWeight:
                                       FontWeight.w700,
                                 ),
@@ -796,17 +695,10 @@ class _EmpruntDetailScreenState
                         ),
                       ),
                       const SizedBox(height: 12),
-
-                      ...equipments
-                          .asMap()
-                          .entries
-                          .map(
+                      ...equipments.asMap().entries.map(
                         (entry) {
-                          final index =
-                              entry.key;
-
-                          final equipment =
-                              entry.value;
+                          final index = entry.key;
+                          final equipment = entry.value;
 
                           final name =
                               _equipmentName(
@@ -818,62 +710,38 @@ class _EmpruntDetailScreenState
                             equipment,
                           );
 
-                          final isParent =
-                              index == 0;
-
+                          final isParent = index == 0;
                           final isChecked =
-                              checked.contains(
-                            index,
-                          );
+                              checked.contains(index);
 
                           return Container(
-                            margin:
-                                const EdgeInsets.only(
+                            margin: const EdgeInsets.only(
                               bottom: 8,
                             ),
-                            decoration:
-                                BoxDecoration(
-                              border:
-                                  Border.all(
-                                color:
-                                    isChecked
-                                        ? Colors.green
-                                        : Theme.of(
-                                            dialogContext,
-                                          )
-                                            .colorScheme
-                                            .outline,
+                            decoration: BoxDecoration(
+                              border: Border.all(
+                                color: isChecked
+                                    ? Colors.green
+                                    : Theme.of(
+                                        dialogContext,
+                                      ).colorScheme.outline,
                               ),
                               borderRadius:
-                                  BorderRadius.circular(
-                                10,
-                              ),
+                                  BorderRadius.circular(10),
                             ),
-                            child:
-                                CheckboxListTile(
-                              value:
-                                  isChecked,
+                            child: CheckboxListTile(
+                              value: isChecked,
                               controlAffinity:
                                   ListTileControlAffinity
                                       .leading,
-                              onChanged:
-                                  (value) {
-                                setDialogState(
-                                  () {
-                                    if (value ==
-                                        true) {
-                                      checked
-                                          .add(
-                                        index,
-                                      );
-                                    } else {
-                                      checked
-                                          .remove(
-                                        index,
-                                      );
-                                    }
-                                  },
-                                );
+                              onChanged: (value) {
+                                setDialogState(() {
+                                  if (value == true) {
+                                    checked.add(index);
+                                  } else {
+                                    checked.remove(index);
+                                  }
+                                });
                               },
                               title: Row(
                                 children: [
@@ -892,31 +760,26 @@ class _EmpruntDetailScreenState
                                       padding:
                                           const EdgeInsets
                                               .symmetric(
-                                        horizontal:
-                                            8,
-                                        vertical:
-                                            4,
+                                        horizontal: 8,
+                                        vertical: 4,
                                       ),
                                       decoration:
                                           BoxDecoration(
-                                        color:
-                                            Theme.of(
+                                        color: Theme.of(
                                           dialogContext,
                                         )
-                                                .colorScheme
-                                                .primaryContainer,
+                                            .colorScheme
+                                            .primaryContainer,
                                         borderRadius:
-                                            BorderRadius.circular(
+                                            BorderRadius
+                                                .circular(
                                           12,
                                         ),
                                       ),
-                                      child:
-                                          const Text(
+                                      child: const Text(
                                         'Principal',
-                                        style:
-                                            TextStyle(
-                                          fontSize:
-                                              11,
+                                        style: TextStyle(
+                                          fontSize: 11,
                                           fontWeight:
                                               FontWeight.w700,
                                         ),
@@ -924,55 +787,42 @@ class _EmpruntDetailScreenState
                                     ),
                                 ],
                               ),
-                              subtitle:
-                                  Text(
+                              subtitle: Text(
                                 qr.isEmpty
                                     ? 'Sans QR — contrôle manuel'
                                     : 'QR disponible — contrôle manuel',
                               ),
-                              secondary:
-                                  Icon(
+                              secondary: Icon(
                                 isParent
                                     ? Icons
                                         .inventory_2_outlined
                                     : Icons
                                         .extension_outlined,
-                                color:
-                                    isChecked
-                                        ? Colors.green
-                                        : null,
+                                color: isChecked
+                                    ? Colors.green
+                                    : null,
                               ),
                             ),
                           );
                         },
                       ),
-
                       if (allChecked) ...[
                         const SizedBox(height: 8),
                         Container(
-                          width:
-                              double.infinity,
-                          padding:
-                              const EdgeInsets.all(
-                            12,
-                          ),
-                          decoration:
-                              BoxDecoration(
-                            color: Colors.green
-                                .withValues(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Colors.green.withValues(
                               alpha: 0.10,
                             ),
                             borderRadius:
-                                BorderRadius.circular(
-                              10,
-                            ),
+                                BorderRadius.circular(10),
                           ),
                           child: const Row(
                             children: [
                               Icon(
                                 Icons.check_circle,
-                                color:
-                                    Colors.green,
+                                color: Colors.green,
                               ),
                               SizedBox(width: 10),
                               Expanded(
@@ -980,8 +830,7 @@ class _EmpruntDetailScreenState
                                   'Tous les éléments sont contrôlés. '
                                   'Vous pouvez maintenant scanner '
                                   'le matériel principal.',
-                                  style:
-                                      TextStyle(
+                                  style: TextStyle(
                                     fontWeight:
                                         FontWeight.w600,
                                   ),
@@ -998,12 +847,9 @@ class _EmpruntDetailScreenState
               actions: [
                 TextButton(
                   onPressed: () {
-                    Navigator.of(
-                      dialogContext,
-                    ).pop(false);
+                    Navigator.of(dialogContext).pop(false);
                   },
-                  child:
-                      const Text('Annuler'),
+                  child: const Text('Annuler'),
                 ),
                 FilledButton.icon(
                   onPressed: allChecked
@@ -1016,8 +862,7 @@ class _EmpruntDetailScreenState
                   icon: const Icon(
                     Icons.qr_code_scanner,
                   ),
-                  label:
-                      const Text(
+                  label: const Text(
                     'Scanner le matériel',
                   ),
                 ),
@@ -1033,16 +878,20 @@ class _EmpruntDetailScreenState
 
   // ============================================================
   // VERIFY PARENT QR
+  //
+  // ONLINE :
+  //   PostgreSQL/API est la source de vérité.
+  //   On compare le QR scanné au QR du matériel reçu du serveur.
+  //
+  // OFFLINE :
+  //   SQLite est utilisé pour vérifier que le QR existe localement.
   // ============================================================
 
   Future<bool> _verifyParentQr(
     Map<String, dynamic> material,
   ) async {
-    final expectedQr =
-        _equipmentQr(material);
-
-    final materialName =
-        _equipmentName(material);
+    final expectedQr = _equipmentQr(material);
+    final materialName = _equipmentName(material);
 
     if (expectedQr.isEmpty) {
       _showError(
@@ -1055,90 +904,33 @@ class _EmpruntDetailScreenState
       return false;
     }
 
-    final scannedQr =
-        await _scanQr();
+    final scannedQr = await _scanQr();
 
     if (!mounted) {
       return false;
     }
 
-    if (scannedQr == null ||
-        scannedQr.isEmpty) {
-      _showError(
-        'Contrôle annulé.',
-      );
+    if (scannedQr == null || scannedQr.isEmpty) {
+      _showError('Contrôle annulé.');
       return false;
     }
 
     final normalizedScanned =
-        scannedQr
-            .trim()
-            .toUpperCase();
+        scannedQr.trim().toUpperCase();
 
     final normalizedExpected =
-        expectedQr
-            .trim()
-            .toUpperCase();
+        expectedQr.trim().toUpperCase();
 
     // ========================================================
-    // SQLITE
+    // COMPARAISON AVEC LA DONNÉE SERVEUR / SQLITE
     // ========================================================
 
-    final localMaterial =
-        await MaterielRepository
-            .instance
-            .getByQrCode(
-      scannedQr,
-    );
-
-    if (!mounted) {
-      return false;
-    }
-
-    if (localMaterial == null) {
-      final retry =
-          await _showQrNotFoundDialog(
-        scannedQr,
-        materialName,
-      );
-
-      if (!mounted) {
-        return false;
-      }
-
-      if (retry == true) {
-        return _verifyParentQr(
-          material,
-        );
-      }
-
-      return false;
-    }
-
-    final localQr =
-        _stringValue(
-      localMaterial['qr_code'],
-    ).toUpperCase();
-
-    final localName =
-        _stringValue(
-      localMaterial['nom'],
-    );
-
-    // ========================================================
-    // QR INCORRECT
-    // ========================================================
-
-    if (normalizedScanned !=
-            normalizedExpected ||
-        localQr !=
-            normalizedScanned) {
-      final retry =
-          await _showWrongQrDialog(
+    if (normalizedScanned != normalizedExpected) {
+      final retry = await _showWrongQrDialog(
         scannedQr: scannedQr,
         expectedQr: expectedQr,
         materialName: materialName,
-        localName: localName,
+        localName: '',
       );
 
       if (!mounted) {
@@ -1146,26 +938,84 @@ class _EmpruntDetailScreenState
       }
 
       if (retry == true) {
-        return _verifyParentQr(
-          material,
-        );
+        return _verifyParentQr(material);
       }
 
       return false;
     }
 
+    // ========================================================
+    // MODE OFFLINE
+    // ========================================================
+
+    if (Api.isOffline) {
+      final localMaterial =
+          await MaterielRepository.instance.getByQrCode(
+        scannedQr,
+      );
+
+      if (!mounted) {
+        return false;
+      }
+
+      if (localMaterial == null) {
+        final retry = await _showQrNotFoundDialog(
+          scannedQr,
+          materialName,
+        );
+
+        if (!mounted) {
+          return false;
+        }
+
+        if (retry == true) {
+          return _verifyParentQr(material);
+        }
+
+        return false;
+      }
+
+      final localQr = _stringValue(
+        localMaterial['qr_code'],
+      ).toUpperCase();
+
+      final localName = _stringValue(
+        localMaterial['nom'],
+      );
+
+      if (localQr != normalizedScanned) {
+        final retry = await _showWrongQrDialog(
+          scannedQr: scannedQr,
+          expectedQr: expectedQr,
+          materialName: materialName,
+          localName: localName,
+        );
+
+        if (!mounted) {
+          return false;
+        }
+
+        if (retry == true) {
+          return _verifyParentQr(material);
+        }
+
+        return false;
+      }
+    }
+
+    // ========================================================
+    // QR VALIDE
+    // ========================================================
+
     if (!mounted) {
       return false;
     }
 
-    ScaffoldMessenger.of(context)
-        .showSnackBar(
+    ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        behavior:
-            SnackBarBehavior.floating,
+        behavior: SnackBarBehavior.floating,
         content: Text(
-          'Matériel principal contrôlé : '
-          '$materialName',
+          'Matériel principal contrôlé : $materialName',
         ),
       ),
     );
@@ -1192,9 +1042,7 @@ class _EmpruntDetailScreenState
         return AlertDialog(
           title: const Row(
             children: [
-              Icon(
-                Icons.cloud_off_outlined,
-              ),
+              Icon(Icons.cloud_off_outlined),
               SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -1216,25 +1064,18 @@ class _EmpruntDetailScreenState
           actions: [
             TextButton(
               onPressed: () {
-                Navigator.of(
-                  dialogContext,
-                ).pop(false);
+                Navigator.of(dialogContext).pop(false);
               },
-              child:
-                  const Text('Annuler'),
+              child: const Text('Annuler'),
             ),
             FilledButton.icon(
               onPressed: () {
-                Navigator.of(
-                  dialogContext,
-                ).pop(true);
+                Navigator.of(dialogContext).pop(true);
               },
-              icon:
-                  const Icon(
+              icon: const Icon(
                 Icons.qr_code_scanner,
               ),
-              label:
-                  const Text('Rescanner'),
+              label: const Text('Rescanner'),
             ),
           ],
         );
@@ -1283,32 +1124,24 @@ class _EmpruntDetailScreenState
             'QR attendu :\n'
             '$expectedQr\n\n'
             'QR scanné :\n'
-            '$scannedQr\n\n'
-            'Matériel trouvé dans SQLite :\n'
-            '${localName.isEmpty ? 'Inconnu' : localName}',
+            '$scannedQr'
+            '${localName.isEmpty ? '' : '\n\nMatériel trouvé dans SQLite :\n$localName'}',
           ),
           actions: [
             TextButton(
               onPressed: () {
-                Navigator.of(
-                  dialogContext,
-                ).pop(false);
+                Navigator.of(dialogContext).pop(false);
               },
-              child:
-                  const Text('Annuler'),
+              child: const Text('Annuler'),
             ),
             FilledButton.icon(
               onPressed: () {
-                Navigator.of(
-                  dialogContext,
-                ).pop(true);
+                Navigator.of(dialogContext).pop(true);
               },
-              icon:
-                  const Icon(
+              icon: const Icon(
                 Icons.qr_code_scanner,
               ),
-              label:
-                  const Text('Rescanner'),
+              label: const Text('Rescanner'),
             ),
           ],
         );
@@ -1321,8 +1154,7 @@ class _EmpruntDetailScreenState
   // ============================================================
 
   Future<void> _controleSortie() async {
-    if (_saving ||
-        !Api.canWrite) {
+    if (_saving || !Api.canWrite) {
       return;
     }
 
@@ -1360,15 +1192,12 @@ class _EmpruntDetailScreenState
         equipments,
       );
 
-      if (!mounted ||
-          !checked) {
+      if (!mounted || !checked) {
         return;
       }
 
       final parentQr =
-          _equipmentQr(
-        equipments.first,
-      );
+          _equipmentQr(equipments.first);
 
       if (parentQr.isEmpty) {
         _showError(
@@ -1382,8 +1211,7 @@ class _EmpruntDetailScreenState
         equipments.first,
       );
 
-      if (!mounted ||
-          !qrValid) {
+      if (!mounted || !qrValid) {
         return;
       }
 
@@ -1402,9 +1230,7 @@ class _EmpruntDetailScreenState
       });
 
       final updated =
-          await EmpruntRepository
-              .instance
-              .registerLocalStart(
+          await EmpruntRepository.instance.registerLocalStart(
         serverId: serverId,
         qrCode: parentQr,
       );
@@ -1421,21 +1247,21 @@ class _EmpruntDetailScreenState
       }
 
       setState(() {
-        _emprunt =
-            <String, dynamic>{
+        _emprunt = <String, dynamic>{
           ..._emprunt,
           ...updated,
         };
       });
 
-      ScaffoldMessenger.of(context)
-          .showSnackBar(
-        const SnackBar(
-          behavior:
-              SnackBarBehavior.floating,
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
           content: Text(
-            'Sortie enregistrée localement. '
-            'Elle sera synchronisée avec le serveur.',
+            Api.isOffline
+                ? 'Sortie enregistrée localement. '
+                    'Elle sera synchronisée avec le serveur.'
+                : 'Sortie enregistrée. '
+                    'Les données ont été mises à jour.',
           ),
         ),
       );
@@ -1449,7 +1275,7 @@ class _EmpruntDetailScreenState
       }
 
       _showError(
-        'Impossible d’enregistrer la sortie localement.',
+        'Impossible d’enregistrer la sortie.',
       );
     } finally {
       if (mounted) {
@@ -1466,8 +1292,7 @@ class _EmpruntDetailScreenState
   // ============================================================
 
   Future<void> _controleRetour() async {
-    if (_saving ||
-        !Api.canWrite) {
+    if (_saving || !Api.canWrite) {
       return;
     }
 
@@ -1505,15 +1330,12 @@ class _EmpruntDetailScreenState
         equipments,
       );
 
-      if (!mounted ||
-          !checked) {
+      if (!mounted || !checked) {
         return;
       }
 
       final parentQr =
-          _equipmentQr(
-        equipments.first,
-      );
+          _equipmentQr(equipments.first);
 
       if (parentQr.isEmpty) {
         _showError(
@@ -1527,32 +1349,25 @@ class _EmpruntDetailScreenState
         equipments.first,
       );
 
-      if (!mounted ||
-          !qrValid) {
+      if (!mounted || !qrValid) {
         return;
       }
 
       final result =
           await _showReturnDialog();
 
-      if (!mounted ||
-          result == null) {
+      if (!mounted || result == null) {
         return;
       }
 
-      final etat =
-          result['etat']?.toString();
+      final etat = result['etat']?.toString();
 
-      if (etat == null ||
-          etat.isEmpty) {
+      if (etat == null || etat.isEmpty) {
         return;
       }
 
       final notes =
-          result['notes']
-                  ?.toString()
-                  .trim() ??
-              '';
+          result['notes']?.toString().trim() ?? '';
 
       final serverId =
           _empruntServerId();
@@ -1569,15 +1384,11 @@ class _EmpruntDetailScreenState
       });
 
       final updated =
-          await EmpruntRepository
-              .instance
-              .registerLocalReturn(
+          await EmpruntRepository.instance.registerLocalReturn(
         serverId: serverId,
         qrCode: parentQr,
         etat: etat,
-        notes: notes.isEmpty
-            ? null
-            : notes,
+        notes: notes.isEmpty ? null : notes,
       );
 
       if (!mounted) {
@@ -1592,21 +1403,21 @@ class _EmpruntDetailScreenState
       }
 
       setState(() {
-        _emprunt =
-            <String, dynamic>{
+        _emprunt = <String, dynamic>{
           ..._emprunt,
           ...updated,
         };
       });
 
-      ScaffoldMessenger.of(context)
-          .showSnackBar(
-        const SnackBar(
-          behavior:
-              SnackBarBehavior.floating,
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
           content: Text(
-            'Retour enregistré localement. '
-            'Il sera synchronisé avec le serveur.',
+            Api.isOffline
+                ? 'Retour enregistré localement. '
+                    'Il sera synchronisé avec le serveur.'
+                : 'Retour enregistré. '
+                    'Les données ont été mises à jour.',
           ),
         ),
       );
@@ -1620,7 +1431,7 @@ class _EmpruntDetailScreenState
       }
 
       _showError(
-        'Impossible d’enregistrer le retour localement.',
+        'Impossible d’enregistrer le retour.',
       );
     } finally {
       if (mounted) {
@@ -1636,13 +1447,11 @@ class _EmpruntDetailScreenState
   // RETURN DIALOG
   // ============================================================
 
-  Future<Map<String, dynamic>?>
-      _showReturnDialog() async {
+  Future<Map<String, dynamic>?> _showReturnDialog() async {
     String selectedEtat = 'bon';
     String notes = '';
 
-    return showDialog<
-        Map<String, dynamic>>(
+    return showDialog<Map<String, dynamic>>(
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) {
@@ -1655,71 +1464,56 @@ class _EmpruntDetailScreenState
               title: const Text(
                 'État au retour',
                 style: TextStyle(
-                  fontWeight:
-                      FontWeight.w700,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
-              content:
-                  SingleChildScrollView(
+              content: SingleChildScrollView(
                 child: Column(
-                  mainAxisSize:
-                      MainAxisSize.min,
+                  mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment:
                       CrossAxisAlignment.start,
                   children: [
-                    DropdownButtonFormField<
-                        String>(
-                      initialValue:
-                          selectedEtat,
-                      decoration:
-                          const InputDecoration(
+                    DropdownButtonFormField<String>(
+                      initialValue: selectedEtat,
+                      decoration: const InputDecoration(
                         labelText: 'État',
-                        border:
-                            OutlineInputBorder(),
+                        border: OutlineInputBorder(),
                       ),
                       items: const [
                         DropdownMenuItem(
                           value: 'bon',
-                          child:
-                              Text('Bon'),
+                          child: Text('Bon'),
                         ),
                         DropdownMenuItem(
                           value: 'use',
-                          child:
-                              Text('Usé'),
+                          child: Text('Usé'),
                         ),
                         DropdownMenuItem(
                           value: 'hs',
-                          child:
-                              Text('HS'),
+                          child: Text('HS'),
                         ),
                       ],
-                      onChanged:
-                          (value) {
+                      onChanged: (value) {
                         if (value == null) {
                           return;
                         }
 
                         setDialogState(() {
-                          selectedEtat =
-                              value;
+                          selectedEtat = value;
                         });
                       },
                     ),
                     const SizedBox(height: 16),
                     TextField(
                       maxLines: 3,
-                      onChanged:
-                          (value) {
+                      onChanged: (value) {
                         notes = value;
                       },
-                      decoration:
-                          const InputDecoration(
+                      decoration: const InputDecoration(
                         labelText: 'Notes',
                         hintText:
                             'Observation éventuelle...',
-                        border:
-                            OutlineInputBorder(),
+                        border: OutlineInputBorder(),
                       ),
                     ),
                   ],
@@ -1728,26 +1522,18 @@ class _EmpruntDetailScreenState
               actions: [
                 TextButton(
                   onPressed: () {
-                    Navigator.of(
-                      dialogContext,
-                    ).pop();
+                    Navigator.of(dialogContext).pop();
                   },
-                  child:
-                      const Text('Annuler'),
+                  child: const Text('Annuler'),
                 ),
                 FilledButton(
                   onPressed: () {
-                    Navigator.of(
-                      dialogContext,
-                    ).pop({
-                      'etat':
-                          selectedEtat,
-                      'notes':
-                          notes.trim(),
+                    Navigator.of(dialogContext).pop({
+                      'etat': selectedEtat,
+                      'notes': notes.trim(),
                     });
                   },
-                  child:
-                      const Text(
+                  child: const Text(
                     'Confirmer le retour',
                   ),
                 ),
@@ -1768,8 +1554,7 @@ class _EmpruntDetailScreenState
     String value,
   ) {
     return Padding(
-      padding:
-          const EdgeInsets.only(
+      padding: const EdgeInsets.only(
         bottom: 14,
       ),
       child: Column(
@@ -1780,19 +1565,16 @@ class _EmpruntDetailScreenState
             label,
             style: TextStyle(
               fontSize: 12,
-              color:
-                  Theme.of(context)
-                      .colorScheme
-                      .onSurfaceVariant,
-              fontWeight:
-                  FontWeight.w600,
+              color: Theme.of(context)
+                  .colorScheme
+                  .onSurfaceVariant,
+              fontWeight: FontWeight.w600,
             ),
           ),
           const SizedBox(height: 3),
           Text(
             value,
-            style:
-                const TextStyle(
+            style: const TextStyle(
               fontSize: 15,
             ),
           ),
@@ -1806,11 +1588,8 @@ class _EmpruntDetailScreenState
   // ============================================================
 
   @override
-  Widget build(
-    BuildContext context,
-  ) {
-    final statut =
-        _statut();
+  Widget build(BuildContext context) {
+    final statut = _statut();
 
     return Scaffold(
       appBar: AppBar(
@@ -1820,18 +1599,14 @@ class _EmpruntDetailScreenState
         actions: [
           if (_loading)
             const Padding(
-              padding:
-                  EdgeInsets.symmetric(
+              padding: EdgeInsets.symmetric(
                 horizontal: 16,
               ),
-              child:
-                  Center(
-                child:
-                    SizedBox(
+              child: Center(
+                child: SizedBox(
                   width: 20,
                   height: 20,
-                  child:
-                      CircularProgressIndicator(
+                  child: CircularProgressIndicator(
                     strokeWidth: 2,
                   ),
                 ),
@@ -1853,12 +1628,17 @@ class _EmpruntDetailScreenState
               'Impossible de charger le matériel.',
             );
           }
+
+          // Le parent pourra également recharger la liste
+          // depuis PostgreSQL/API si nécessaire.
+          if (widget.onChanged != null) {
+            await widget.onChanged!();
+          }
         },
         child: ListView(
           physics:
               const AlwaysScrollableScrollPhysics(),
-          padding:
-              const EdgeInsets.fromLTRB(
+          padding: const EdgeInsets.fromLTRB(
             16,
             16,
             16,
@@ -1871,25 +1651,17 @@ class _EmpruntDetailScreenState
 
             Card(
               child: Padding(
-                padding:
-                    const EdgeInsets.all(
-                  18,
-                ),
+                padding: const EdgeInsets.all(18),
                 child: Row(
                   children: [
                     CircleAvatar(
                       radius: 28,
                       child: Icon(
                         Icons.inventory_2_outlined,
-                        color:
-                            _statutColor(
-                          statut,
-                        ),
+                        color: _statutColor(statut),
                       ),
                     ),
-                    const SizedBox(
-                      width: 14,
-                    ),
+                    const SizedBox(width: 14),
                     Expanded(
                       child: Column(
                         crossAxisAlignment:
@@ -1897,36 +1669,26 @@ class _EmpruntDetailScreenState
                         children: [
                           Text(
                             _materialName(),
-                            style:
-                                const TextStyle(
+                            style: const TextStyle(
                               fontSize: 18,
                               fontWeight:
                                   FontWeight.w700,
                             ),
                           ),
-                          const SizedBox(
-                            height: 4,
-                          ),
+                          const SizedBox(height: 4),
                           Text(
                             _borrowerName(),
-                            style:
-                                TextStyle(
-                              color:
-                                  Theme.of(
-                                context,
-                              )
-                                      .colorScheme
-                                      .onSurfaceVariant,
+                            style: TextStyle(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
                             ),
                           ),
-                          const SizedBox(
-                            height: 8,
-                          ),
+                          const SizedBox(height: 8),
                           Align(
                             alignment:
                                 Alignment.centerLeft,
-                            child:
-                                _statusChip(
+                            child: _statusChip(
                               statut,
                             ),
                           ),
@@ -1946,26 +1708,20 @@ class _EmpruntDetailScreenState
 
             Card(
               child: Padding(
-                padding:
-                    const EdgeInsets.all(
-                  18,
-                ),
+                padding: const EdgeInsets.all(18),
                 child: Column(
                   crossAxisAlignment:
                       CrossAxisAlignment.start,
                   children: [
                     const Text(
                       'Informations',
-                      style:
-                          TextStyle(
+                      style: TextStyle(
                         fontSize: 16,
                         fontWeight:
                             FontWeight.w700,
                       ),
                     ),
-                    const SizedBox(
-                      height: 16,
-                    ),
+                    const SizedBox(height: 16),
                     _detailSection(
                       'Emprunteur',
                       _borrowerName(),
@@ -2008,19 +1764,15 @@ class _EmpruntDetailScreenState
                             'date_retour_reelle'],
                       ),
                     ),
-                    if (_emprunt[
-                            'montant'] !=
-                        null)
+                    if (_emprunt['montant'] != null)
                       _detailSection(
                         'Montant',
                         _stringValue(
-                          _emprunt[
-                              'montant'],
+                          _emprunt['montant'],
                         ).isEmpty
                             ? '—'
                             : _stringValue(
-                                _emprunt[
-                                    'montant'],
+                                _emprunt['montant'],
                               ),
                       ),
                     _detailSection(
@@ -2050,26 +1802,20 @@ class _EmpruntDetailScreenState
                     _isLate()))
               Card(
                 child: Padding(
-                  padding:
-                      const EdgeInsets.all(
-                    18,
-                  ),
+                  padding: const EdgeInsets.all(18),
                   child: Column(
                     crossAxisAlignment:
                         CrossAxisAlignment.start,
                     children: [
                       const Text(
                         'Contrôle du matériel',
-                        style:
-                            TextStyle(
+                        style: TextStyle(
                           fontSize: 16,
                           fontWeight:
                               FontWeight.w700,
                         ),
                       ),
-                      const SizedBox(
-                        height: 8,
-                      ),
+                      const SizedBox(height: 8),
                       Text(
                         'Les équipements et accessoires '
                         'sont contrôlés manuellement. '
@@ -2077,35 +1823,25 @@ class _EmpruntDetailScreenState
                         'seul le QR du matériel principal '
                         'sera scanné.',
                         style: TextStyle(
-                          color:
-                              Theme.of(
-                            context,
-                          )
-                                  .colorScheme
-                                  .onSurfaceVariant,
+                          color: Theme.of(context)
+                              .colorScheme
+                              .onSurfaceVariant,
                         ),
                       ),
-                      const SizedBox(
-                        height: 16,
-                      ),
+                      const SizedBox(height: 16),
                       if (_isPlanned())
                         SizedBox(
-                          width:
-                              double.infinity,
+                          width: double.infinity,
                           child:
                               FilledButton.icon(
                             onPressed:
-                                _saving ||
-                                        _loading
+                                _saving || _loading
                                     ? null
                                     : _controleSortie,
-                            icon:
-                                const Icon(
-                              Icons
-                                  .qr_code_scanner,
+                            icon: const Icon(
+                              Icons.qr_code_scanner,
                             ),
-                            label:
-                                const Text(
+                            label: const Text(
                               'Contrôle sortie',
                             ),
                           ),
@@ -2113,22 +1849,17 @@ class _EmpruntDetailScreenState
                       else if (_isInProgress() ||
                           _isLate())
                         SizedBox(
-                          width:
-                              double.infinity,
+                          width: double.infinity,
                           child:
                               FilledButton.icon(
                             onPressed:
-                                _saving ||
-                                        _loading
+                                _saving || _loading
                                     ? null
                                     : _controleRetour,
-                            icon:
-                                const Icon(
-                              Icons
-                                  .qr_code_scanner,
+                            icon: const Icon(
+                              Icons.qr_code_scanner,
                             ),
-                            label:
-                                const Text(
+                            label: const Text(
                               'Contrôle retour',
                             ),
                           ),
@@ -2147,28 +1878,20 @@ class _EmpruntDetailScreenState
   // STATUS CHIP
   // ============================================================
 
-  Widget _statusChip(
-    String statut,
-  ) {
-    final color =
-        _statutColor(statut);
+  Widget _statusChip(String statut) {
+    final color = _statutColor(statut);
 
     return Container(
-      padding:
-          const EdgeInsets.symmetric(
+      padding: const EdgeInsets.symmetric(
         horizontal: 10,
         vertical: 6,
       ),
-      decoration:
-          BoxDecoration(
-        color:
-            color.withValues(
+      decoration: BoxDecoration(
+        color: color.withValues(
           alpha: 0.12,
         ),
         borderRadius:
-            BorderRadius.circular(
-          20,
-        ),
+            BorderRadius.circular(20),
       ),
       child: Text(
         _statutLabel(statut),
@@ -2186,24 +1909,19 @@ class _EmpruntDetailScreenState
   // ERROR
   // ============================================================
 
-  void _showError(
-    String message,
-  ) {
+  void _showError(String message) {
     if (!mounted) {
       return;
     }
 
-    ScaffoldMessenger.of(context)
-        .showSnackBar(
+    ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        behavior:
-            SnackBarBehavior.floating,
+        behavior: SnackBarBehavior.floating,
         backgroundColor:
             Theme.of(context)
                 .colorScheme
                 .error,
-        content:
-            Text(message),
+        content: Text(message),
       ),
     );
   }

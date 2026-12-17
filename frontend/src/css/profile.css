@@ -90,7 +90,7 @@
 .profile-main-info h2 {
   margin: 0 0 12px;
 
-  color: #f8fafc;
+  /* color: #f8fafc; */
 
   font-size: 24px;
   font-weight: 700;
@@ -176,7 +176,7 @@
 
   background: rgba(59, 130, 246, 0.12);
 
-  color: #93c5fd;
+  color: #0b5bb6;
 }
 
 .profile-edit-button:hover {
@@ -189,7 +189,7 @@
 
   background: rgba(239, 68, 68, 0.08);
 
-  color: #fca5a5;
+  color: #842121;
 }
 
 .profile-delete-button:hover {

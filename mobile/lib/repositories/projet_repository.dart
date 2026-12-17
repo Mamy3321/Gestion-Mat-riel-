@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:sqflite/sqflite.dart';
+
 import '../api.dart';
 import '../database/app_database.dart';
 
@@ -16,58 +18,197 @@ class ProjetRepository {
   // ============================================================
 
   Future<int> syncFromServer() async {
-    try {
-      final response = await Api.get(
-        '/projets/',
-        cache: false,
-      );
+    final response = await _fetchAllFromServer(
+      '/projets/',
+    );
 
-      final items = _normalizeItems(response);
+    final items = _normalizeItems(response);
 
-      var saved = 0;
+    final serverIds = <int>{};
+    var saved = 0;
 
-      for (final item in items) {
-        if (item is! Map) {
-          continue;
+    await AppDatabase.instance.transaction(
+      (txn) async {
+        for (final item in items) {
+          if (item is! Map) {
+            continue;
+          }
+
+          final data =
+              Map<String, dynamic>.from(item);
+
+          final serverId =
+              _parseInt(data['id']);
+
+          if (serverId == null) {
+            continue;
+          }
+
+          serverIds.add(serverId);
+
+          final existing = await txn.query(
+            table,
+            where: 'server_id = ?',
+            whereArgs: [serverId],
+            limit: 1,
+          );
+
+          if (existing.isNotEmpty) {
+            final current =
+                existing.first['sync_status']
+                    ?.toString();
+
+            if (current == 'pending' ||
+                current == 'syncing' ||
+                current == 'failed') {
+              continue;
+            }
+          }
+
+          await _saveServerProject(
+            data,
+            serverId,
+            executor: txn,
+          );
+
+          saved++;
         }
 
-        final data =
-            Map<String, dynamic>.from(item);
+        // --------------------------------------------------------
+        // TOTAL SYNC :
+        // suppression des projets disparus du serveur.
+        // --------------------------------------------------------
 
-        final serverId =
-            _parseInt(data['id']);
-
-        if (serverId == null) {
-          continue;
-        }
-
-        await _saveServerProject(
-          data,
-          serverId,
+        await _deleteMissingServerRows(
+          txn,
+          serverIds,
         );
+      },
+    );
 
-        saved++;
+    return saved;
+  }
+
+  // ============================================================
+  // RECUPERATION DE TOUTES LES DONNEES SERVEUR
+  // ============================================================
+
+  Future<dynamic> _fetchAllFromServer(
+    String endpoint,
+  ) async {
+    dynamic response = await Api.get(
+      endpoint,
+      cache: false,
+    );
+
+    final allItems = <dynamic>[];
+
+    while (true) {
+      if (response is List) {
+        allItems.addAll(response);
+        break;
       }
 
-      return saved;
-    } catch (_) {
-      // Hors ligne :
-      // on conserve les données SQLite.
-      return countLocal();
+      if (response is Map) {
+        final results = response['results'];
+
+        if (results is! List) {
+          throw const FormatException(
+            'Réponse serveur invalide.',
+          );
+        }
+
+        allItems.addAll(results);
+
+        final next = response['next'];
+
+        if (next == null ||
+            next.toString().trim().isEmpty) {
+          break;
+        }
+
+        response = await Api.get(
+          _normalizeNextUrl(next.toString()),
+          cache: false,
+        );
+
+        continue;
+      }
+
+      throw const FormatException(
+        'Réponse serveur invalide.',
+      );
     }
+
+    return allItems;
+  }
+
+  String _normalizeNextUrl(String url) {
+    final uri = Uri.tryParse(url);
+
+    if (uri == null) {
+      return url;
+    }
+
+    var path = uri.path;
+
+    if (path.startsWith('/api/')) {
+      path = path.substring(4);
+    }
+
+    if (!path.startsWith('/')) {
+      path = '/$path';
+    }
+
+    if (uri.query.isNotEmpty) {
+      path = '$path?${uri.query}';
+    }
+
+    return path;
+  }
+
+  // ============================================================
+  // SUPPRESSION DES PROJETS ABSENTS DU SERVEUR
+  // ============================================================
+
+  Future<void> _deleteMissingServerRows(
+    Transaction txn,
+    Set<int> serverIds,
+  ) async {
+    final ids = serverIds.toList();
+
+    if (ids.isEmpty) {
+      await txn.delete(
+        table,
+        where: '''
+          (sync_status IS NULL OR sync_status = 'synced')
+          AND deleted = ?
+        ''',
+        whereArgs: [0],
+      );
+
+      return;
+    }
+
+    final placeholders =
+        List.filled(ids.length, '?').join(', ');
+
+    await txn.delete(
+      table,
+      where: '''
+        server_id NOT IN ($placeholders)
+        AND (sync_status IS NULL OR sync_status = 'synced')
+        AND deleted = ?
+      ''',
+      whereArgs: [
+        ...ids,
+        0,
+      ],
+    );
   }
 
   // ============================================================
   // SYNCHRONISATION DU DETAIL D'UN PROJET
-  //
-  // Récupère le projet complet depuis le serveur :
-  // - projet
-  // - réservations
-  // - matériel
-  // - accessoires
-  // - autres données retournées par l'API
-  //
-  // Le JSON complet est sauvegardé dans "donnees".
   // ============================================================
 
   Future<Map<String, dynamic>?> syncDetail(
@@ -93,19 +234,12 @@ class ProjetRepository {
 
       return data;
     } catch (_) {
-      // Hors ligne :
-      // récupération depuis SQLite.
-      return getLocalDetail(
-        serverId,
-      );
+      return getLocalDetail(serverId);
     }
   }
 
   // ============================================================
-  // ALIAS UTILISE PAR PROJECT DETAIL SCREEN
-  //
-  // Permet de garder le nom :
-  // syncDetailFromServer()
+  // ALIAS
   // ============================================================
 
   Future<Map<String, dynamic>?> syncDetailFromServer(
@@ -120,10 +254,13 @@ class ProjetRepository {
 
   Future<void> _saveServerProject(
     Map<String, dynamic> data,
-    int serverId,
-  ) async {
-    final existing =
-        await AppDatabase.instance.query(
+    int serverId, {
+    Transaction? executor,
+  }) async {
+    final db =
+        executor ?? await AppDatabase.instance.database;
+
+    final existing = await db.query(
       table,
       where: 'server_id = ?',
       whereArgs: [serverId],
@@ -137,68 +274,36 @@ class ProjetRepository {
     final values =
         <String, Object?>{
       'server_id': serverId,
-
       'nom':
-          _stringValue(
-            data['nom'],
-          ) ??
+          _stringValue(data['nom']) ??
           'Projet',
-
       'description':
-          _stringValue(
-        data['description'],
-      ),
-
+          _stringValue(data['description']),
       'client':
-          _stringValue(
-        data['client'],
-      ),
-
+          _stringValue(data['client']),
       'lieu':
-          _stringValue(
-        data['lieu'],
-      ),
-
+          _stringValue(data['lieu']),
       'date_debut':
-          _stringValue(
-        data['date_debut'],
-      ),
-
+          _stringValue(data['date_debut']),
       'date_fin':
-          _stringValue(
-        data['date_fin'],
-      ),
-
+          _stringValue(data['date_fin']),
       'statut':
-          _stringValue(
-        data['statut'],
-      ),
-
-      // IMPORTANT :
-      // On sauvegarde le JSON COMPLET.
+          _stringValue(data['statut']),
       'donnees':
           jsonEncode(data),
-
       'sync_status':
           'synced',
-
       'created_at':
-          _stringValue(
-                data['created_at'],
-              ) ??
-              now,
-
+          _stringValue(data['created_at']) ??
+          now,
       'updated_at':
-          _stringValue(
-                data['updated_at'],
-              ) ??
-              now,
-
+          _stringValue(data['updated_at']) ??
+          now,
       'deleted': 0,
     };
 
     if (existing.isEmpty) {
-      await AppDatabase.instance.insert(
+      await db.insert(
         table,
         values,
       );
@@ -206,7 +311,7 @@ class ProjetRepository {
       return;
     }
 
-    await AppDatabase.instance.update(
+    await db.update(
       table,
       values,
       where: 'server_id = ?',
@@ -215,7 +320,7 @@ class ProjetRepository {
   }
 
   // ============================================================
-  // RECUPERATION LOCALE D'UN PROJET
+  // RECUPERATION LOCALE PAR SERVER ID
   // ============================================================
 
   Future<Map<String, dynamic>?> getLocalByServerId(
@@ -241,16 +346,14 @@ class ProjetRepository {
   }
 
   // ============================================================
-  // RECUPERATION DU DETAIL LOCAL
+  // DETAIL LOCAL
   // ============================================================
 
   Future<Map<String, dynamic>?> getLocalDetail(
     int serverId,
   ) async {
     final local =
-        await getLocalByServerId(
-      serverId,
-    );
+        await getLocalByServerId(serverId);
 
     if (local == null) {
       return null;
@@ -267,11 +370,8 @@ class ProjetRepository {
 
         if (decoded is Map) {
           final data =
-              Map<String, dynamic>.from(
-            decoded,
-          );
+              Map<String, dynamic>.from(decoded);
 
-          // Champs de sécurité si ancien cache.
           data['id'] ??=
               local['server_id'];
 
@@ -296,8 +396,6 @@ class ProjetRepository {
           data['statut'] ??=
               local['statut'];
 
-          // Le détail doit toujours avoir
-          // une liste de réservations.
           if (data['reservations'] is! List) {
             data['reservations'] =
                 <dynamic>[];
@@ -305,37 +403,24 @@ class ProjetRepository {
 
           return data;
         }
-      } catch (_) {
-        // JSON invalide :
-        // fallback vers les colonnes SQLite.
-      }
+      } catch (_) {}
     }
 
     return <String, dynamic>{
       'id': local['server_id'],
       'nom': local['nom'],
-      'description':
-          local['description'],
-      'client':
-          local['client'],
-      'lieu':
-          local['lieu'],
-      'date_debut':
-          local['date_debut'],
-      'date_fin':
-          local['date_fin'],
-      'statut':
-          local['statut'],
-      'reservations':
-          const [],
+      'description': local['description'],
+      'client': local['client'],
+      'lieu': local['lieu'],
+      'date_debut': local['date_debut'],
+      'date_fin': local['date_fin'],
+      'statut': local['statut'],
+      'reservations': const [],
     };
   }
 
   // ============================================================
-  // ALIAS UTILISE PAR PROJECT DETAIL SCREEN
-  //
-  // Permet de garder le nom :
-  // getLocalDetailByServerId()
+  // ALIAS
   // ============================================================
 
   Future<Map<String, dynamic>?> getLocalDetailByServerId(
@@ -403,9 +488,7 @@ class ProjetRepository {
       where:
           conditions.isEmpty
               ? null
-              : conditions.join(
-                  ' AND ',
-                ),
+              : conditions.join(' AND '),
       whereArgs:
           args.isEmpty
               ? null

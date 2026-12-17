@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:sqflite/sqflite.dart';
+
 import '../api.dart';
 import '../database/app_database.dart';
 import '../sync/sync_queue.dart';
@@ -17,60 +19,198 @@ class EmpruntRepository {
   // ============================================================
 
   Future<int> syncFromServer() async {
-    final response = await Api.get(
+    final response = await _fetchAllFromServer(
       '/emprunts/',
-      cache: false,
     );
 
     final items = _normalizeItems(response);
 
+    final serverIds = <int>{};
     var saved = 0;
 
-    for (final item in items) {
-      if (item is! Map) {
-        continue;
-      }
+    await AppDatabase.instance.transaction(
+      (txn) async {
+        for (final item in items) {
+          if (item is! Map) {
+            continue;
+          }
 
-      final data = Map<String, dynamic>.from(item);
+          final data = Map<String, dynamic>.from(item);
+          final serverId = _parseInt(data['id']);
 
-      final serverId = _parseInt(data['id']);
+          if (serverId == null) {
+            continue;
+          }
 
-      if (serverId == null) {
-        continue;
-      }
+          serverIds.add(serverId);
 
-      final existing = await AppDatabase.instance.query(
-        table,
-        where: 'server_id = ?',
-        whereArgs: [serverId],
-        limit: 1,
-      );
+          final existing = await txn.query(
+            table,
+            where: 'server_id = ?',
+            whereArgs: [serverId],
+            limit: 1,
+          );
 
-      // ----------------------------------------------------------
-      // Raha misy modification locale mbola tsy synchronisée,
-      // aza soloina amin'ny version avy amin'ny serveur.
-      // ----------------------------------------------------------
+          // ------------------------------------------------------
+          // Modification locale encore non synchronisée :
+          // on ne l'écrase pas avec la version serveur.
+          // ------------------------------------------------------
 
-      if (existing.isNotEmpty) {
-        final current =
-            existing.first['sync_status']?.toString();
+          if (existing.isNotEmpty) {
+            final current =
+                existing.first['sync_status']?.toString();
 
-        if (current == 'pending' ||
-            current == 'syncing' ||
-            current == 'failed') {
-          continue;
+            if (current == 'pending' ||
+                current == 'syncing' ||
+                current == 'failed') {
+              continue;
+            }
+          }
+
+          await _saveServerLoan(
+            data,
+            serverId,
+            executor: txn,
+          );
+
+          saved++;
         }
-      }
 
-      await _saveServerLoan(
-        data,
-        serverId,
-      );
+        // --------------------------------------------------------
+        // SYNCHRONISATION TOTALE
+        //
+        // Tout emprunt synchronisé localement qui n'existe plus
+        // sur le serveur est supprimé de SQLite.
+        //
+        // Les opérations locales non synchronisées sont conservées.
+        // --------------------------------------------------------
 
-      saved++;
-    }
+        await _deleteMissingServerRows(
+          txn,
+          serverIds,
+        );
+      },
+    );
 
     return saved;
+  }
+
+  // ============================================================
+  // RECUPERATION DE TOUTES LES DONNEES SERVEUR
+  // ============================================================
+
+  Future<dynamic> _fetchAllFromServer(
+    String endpoint,
+  ) async {
+    dynamic response = await Api.get(
+      endpoint,
+      cache: false,
+    );
+
+    final allItems = <dynamic>[];
+
+    while (true) {
+      if (response is List) {
+        allItems.addAll(response);
+        break;
+      }
+
+      if (response is Map) {
+        final results = response['results'];
+
+        if (results is! List) {
+          throw const FormatException(
+            'Réponse serveur invalide.',
+          );
+        }
+
+        allItems.addAll(results);
+
+        final next = response['next'];
+
+        if (next == null ||
+            next.toString().trim().isEmpty) {
+          break;
+        }
+
+        response = await Api.get(
+          _normalizeNextUrl(next.toString()),
+          cache: false,
+        );
+
+        continue;
+      }
+
+      throw const FormatException(
+        'Réponse serveur invalide.',
+      );
+    }
+
+    return allItems;
+  }
+
+  String _normalizeNextUrl(String url) {
+    final uri = Uri.tryParse(url);
+
+    if (uri == null) {
+      return url;
+    }
+
+    var path = uri.path;
+
+    if (path.startsWith('/api/')) {
+      path = path.substring(4);
+    }
+
+    if (!path.startsWith('/')) {
+      path = '/$path';
+    }
+
+    if (uri.query.isNotEmpty) {
+      path = '$path?${uri.query}';
+    }
+
+    return path;
+  }
+
+  // ============================================================
+  // SUPPRESSION DES EMPRUNTS ABSENTS DU SERVEUR
+  // ============================================================
+
+  Future<void> _deleteMissingServerRows(
+    Transaction txn,
+    Set<int> serverIds,
+  ) async {
+    final ids = serverIds.toList();
+
+    if (ids.isEmpty) {
+      await txn.delete(
+        table,
+        where: '''
+          (sync_status IS NULL OR sync_status = 'synced')
+          AND deleted = ?
+        ''',
+        whereArgs: [0],
+      );
+
+      return;
+    }
+
+    final placeholders =
+        List.filled(ids.length, '?').join(', ');
+
+    await txn.delete(
+      table,
+      where: '''
+        server_id NOT IN ($placeholders)
+        AND (sync_status IS NULL OR sync_status = 'synced')
+        AND deleted = ?
+      ''',
+      whereArgs: [
+        ...ids,
+        0,
+      ],
+    );
   }
 
   // ============================================================
@@ -79,9 +219,13 @@ class EmpruntRepository {
 
   Future<void> _saveServerLoan(
     Map<String, dynamic> data,
-    int serverId,
-  ) async {
-    final existing = await AppDatabase.instance.query(
+    int serverId, {
+    Transaction? executor,
+  }) async {
+    final db =
+        executor ?? await AppDatabase.instance.database;
+
+    final existing = await db.query(
       table,
       where: 'server_id = ?',
       whereArgs: [serverId],
@@ -127,10 +271,6 @@ class EmpruntRepository {
       data['donnees'],
     );
 
-    // ----------------------------------------------------------
-    // Raha misy dates ao amin'ny "donnees", ampiasaina koa izy.
-    // ----------------------------------------------------------
-
     final dateSortieFinale = _firstString([
       dateSortie,
       decodedData['date_sortie'],
@@ -148,105 +288,77 @@ class EmpruntRepository {
     final mergedData = <String, dynamic>{
       ...decodedData,
       ...data,
-
-      // --------------------------------------------------------
-      // Ataontsika mazava ao amin'ny JSON ireo dates tena izy.
-      // --------------------------------------------------------
-
       if (dateSortieFinale != null)
         'date_sortie': dateSortieFinale,
-
       if (dateSortieFinale != null)
         'date_sortie_reelle': dateSortieFinale,
-
       if (dateRetourFinale != null)
         'date_retour': dateRetourFinale,
-
       if (dateRetourFinale != null)
         'date_retour_reelle': dateRetourFinale,
     };
 
     final values = <String, Object?>{
       'server_id': serverId,
-
       'nom_emprunteur': _firstString([
         data['nom_emprunteur'],
         old['nom_emprunteur'],
       ]),
-
       'materiel': materielId,
-
       'materiel_nom': materielNom,
-
       'motif': _firstString([
         data['motif'],
         old['motif'],
       ]),
-
       'date_depart_prevue': _firstString([
         data['date_depart_prevue'],
         old['date_depart_prevue'],
       ]),
-
       'date_retour_prevue': _firstString([
         data['date_retour_prevue'],
         old['date_retour_prevue'],
       ]),
-
       'date_sortie': dateSortieFinale,
-
       'date_retour': dateRetourFinale,
-
       'montant':
           _parseDouble(data['montant']) ??
           _parseDouble(old['montant']),
-
       'notes': _firstString([
         data['notes'],
         old['notes'],
       ]),
-
       'statut': _firstString([
         data['statut'],
         old['statut'],
       ]),
-
       'etat_retour': _firstString([
         data['etat_retour'],
         old['etat_retour'],
       ]),
-
-      'donnees': jsonEncode(
-        mergedData,
-      ),
-
+      'donnees': jsonEncode(mergedData),
       'sync_status': 'synced',
-
       'created_at': _firstString([
             data['created_at'],
             old['created_at'],
           ]) ??
           now,
-
       'updated_at': _firstString([
             data['updated_at'],
             now,
           ]) ??
           now,
-
       'deleted': 0,
     };
 
     if (existing.isEmpty) {
-      await AppDatabase.instance.insert(
+      await db.insert(
         table,
         values,
       );
-
       return;
     }
 
-    await AppDatabase.instance.update(
+    await db.update(
       table,
       values,
       where: 'server_id = ?',
@@ -267,19 +379,13 @@ class EmpruntRepository {
     final args = <Object?>[];
 
     if (!includeDeleted) {
-      conditions.add(
-        'deleted = ?',
-      );
-
+      conditions.add('deleted = ?');
       args.add(0);
     }
 
     if (statut != null &&
         statut.isNotEmpty) {
-      conditions.add(
-        'statut = ?',
-      );
-
+      conditions.add('statut = ?');
       args.add(statut);
     }
 
@@ -309,9 +415,7 @@ class EmpruntRepository {
       where: conditions.isEmpty
           ? null
           : conditions.join(' AND '),
-      whereArgs: args.isEmpty
-          ? null
-          : args,
+      whereArgs: args.isEmpty ? null : args,
       orderBy: 'date_depart_prevue ASC',
     );
   }
@@ -372,17 +476,13 @@ class EmpruntRepository {
     required int serverId,
     required String qrCode,
   }) async {
-    final local = await getLocalByServerId(
-      serverId,
-    );
+    final local = await getLocalByServerId(serverId);
 
     if (local == null) {
       return null;
     }
 
-    final localId = _parseInt(
-      local['local_id'],
-    );
+    final localId = _parseInt(local['local_id']);
 
     if (localId == null) {
       return null;
@@ -398,13 +498,9 @@ class EmpruntRepository {
 
     final updatedData = <String, dynamic>{
       ...oldData,
-
       'id': serverId,
-
       'date_sortie': now,
-
       'date_sortie_reelle': now,
-
       'statut': 'en_cours',
     };
 
@@ -413,9 +509,7 @@ class EmpruntRepository {
       {
         'date_sortie': now,
         'statut': 'en_cours',
-        'donnees': jsonEncode(
-          updatedData,
-        ),
+        'donnees': jsonEncode(updatedData),
         'sync_status': 'pending',
         'updated_at': now,
       },
@@ -434,9 +528,7 @@ class EmpruntRepository {
       serverId: serverId,
     );
 
-    return getLocalById(
-      localId,
-    );
+    return getLocalById(localId);
   }
 
   // ============================================================
@@ -449,17 +541,13 @@ class EmpruntRepository {
     required String etat,
     String? notes,
   }) async {
-    final local = await getLocalByServerId(
-      serverId,
-    );
+    final local = await getLocalByServerId(serverId);
 
     if (local == null) {
       return null;
     }
 
-    final localId = _parseInt(
-      local['local_id'],
-    );
+    final localId = _parseInt(local['local_id']);
 
     if (localId == null) {
       return null;
@@ -482,23 +570,15 @@ class EmpruntRepository {
 
     final updatedData = <String, dynamic>{
       ...oldData,
-
       'id': serverId,
-
       if (existingDateSortie != null)
         'date_sortie': existingDateSortie,
-
       if (existingDateSortie != null)
         'date_sortie_reelle': existingDateSortie,
-
       'date_retour': now,
-
       'date_retour_reelle': now,
-
       'etat_retour': etat,
-
       'statut': 'retourne',
-
       if (notes != null &&
           notes.trim().isNotEmpty)
         'notes': notes.trim(),
@@ -513,9 +593,7 @@ class EmpruntRepository {
         if (notes != null &&
             notes.trim().isNotEmpty)
           'notes': notes.trim(),
-        'donnees': jsonEncode(
-          updatedData,
-        ),
+        'donnees': jsonEncode(updatedData),
         'sync_status': 'pending',
         'updated_at': now,
       },
@@ -535,17 +613,14 @@ class EmpruntRepository {
 
     await SyncQueue.instance.add(
       operation: 'emprunt_return',
-      endpoint:
-          '/emprunts/$serverId/retourner/',
+      endpoint: '/emprunts/$serverId/retourner/',
       method: 'POST',
       payload: payload,
       localId: localId,
       serverId: serverId,
     );
 
-    return getLocalById(
-      localId,
-    );
+    return getLocalById(localId);
   }
 
   // ============================================================
@@ -560,17 +635,6 @@ class EmpruntRepository {
         .toUtc()
         .toIso8601String();
 
-    // ----------------------------------------------------------
-    // Raha tsy misy réponse serveur na réponse tsotra fotsiny,
-    // ohatra:
-    //
-    // {
-    //   "detail": "Sortie enregistrée."
-    // }
-    //
-    // dia tsy soloina ny données locales.
-    // ----------------------------------------------------------
-
     final hasFullLoanData =
         serverData != null &&
         serverData['id'] != null &&
@@ -581,21 +645,14 @@ class EmpruntRepository {
         );
 
     if (hasFullLoanData) {
-      final serverId = _parseInt(
-        serverData['id'],
-      );
-
-      final old = await getLocalById(
-        localId,
-      );
+      final serverId = _parseInt(serverData['id']);
+      final old = await getLocalById(localId);
 
       if (old != null) {
         final values = _buildServerValues(
           serverData,
           serverId ??
-              _parseInt(
-                old['server_id'],
-              ) ??
+              _parseInt(old['server_id']) ??
               0,
           now,
           fallback: old,
@@ -611,11 +668,6 @@ class EmpruntRepository {
         return;
       }
     }
-
-    // ----------------------------------------------------------
-    // Réponse serveur non complète :
-    // garde les données locales et marque seulement synced.
-    // ----------------------------------------------------------
 
     await AppDatabase.instance.update(
       table,
@@ -690,9 +742,7 @@ class EmpruntRepository {
   // HELPERS
   // ============================================================
 
-  List<dynamic> _normalizeItems(
-    dynamic data,
-  ) {
+  List<dynamic> _normalizeItems(dynamic data) {
     if (data is List) {
       return data;
     }
@@ -708,17 +758,11 @@ class EmpruntRepository {
     return const [];
   }
 
-  // ============================================================
-  // DECODE DONNEES
-  // ============================================================
-
   Map<String, dynamic> _decodeDonnees(
     dynamic value,
   ) {
     if (value is Map) {
-      return Map<String, dynamic>.from(
-        value,
-      );
+      return Map<String, dynamic>.from(value);
     }
 
     if (value is String &&
@@ -727,19 +771,13 @@ class EmpruntRepository {
         final decoded = jsonDecode(value);
 
         if (decoded is Map) {
-          return Map<String, dynamic>.from(
-            decoded,
-          );
+          return Map<String, dynamic>.from(decoded);
         }
       } catch (_) {}
     }
 
     return {};
   }
-
-  // ============================================================
-  // CONSTRUCTION DES DONNÉES SERVEUR
-  // ============================================================
 
   Map<String, Object?> _buildServerValues(
     Map<String, dynamic> data,
@@ -773,10 +811,6 @@ class EmpruntRepository {
     materielNom ??=
         _stringValue(old['materiel_nom']);
 
-    // ----------------------------------------------------------
-    // DATES RÉELLES
-    // ----------------------------------------------------------
-
     final oldDonnees = _decodeDonnees(
       old['donnees'],
     );
@@ -809,10 +843,6 @@ class EmpruntRepository {
       oldDonnees['date_retour_effective'],
     ]);
 
-    // ----------------------------------------------------------
-    // MERGE JSON
-    // ----------------------------------------------------------
-
     final oldJson = _decodeDonnees(
       old['donnees'],
     );
@@ -825,101 +855,71 @@ class EmpruntRepository {
       ...oldJson,
       ...newJson,
       ...data,
-
       'id': serverId,
-
       if (dateSortie != null)
         'date_sortie': dateSortie,
-
       if (dateSortie != null)
         'date_sortie_reelle': dateSortie,
-
       if (dateRetour != null)
         'date_retour': dateRetour,
-
       if (dateRetour != null)
         'date_retour_reelle': dateRetour,
     };
 
     return {
       'server_id': serverId,
-
       'nom_emprunteur': _firstString([
         data['nom_emprunteur'],
         old['nom_emprunteur'],
       ]),
-
       'materiel': materielId,
-
       'materiel_nom': materielNom,
-
       'motif': _firstString([
         data['motif'],
         old['motif'],
       ]),
-
       'date_depart_prevue': _firstString([
         data['date_depart_prevue'],
         old['date_depart_prevue'],
       ]),
-
       'date_retour_prevue': _firstString([
         data['date_retour_prevue'],
         old['date_retour_prevue'],
       ]),
-
       'date_sortie': dateSortie,
-
       'date_retour': dateRetour,
-
       'montant':
           _parseDouble(data['montant']) ??
           _parseDouble(old['montant']),
-
       'notes': _firstString([
         data['notes'],
         old['notes'],
       ]),
-
       'statut': _firstString([
         data['statut'],
         old['statut'],
       ]),
-
       'etat_retour': _firstString([
         data['etat_retour'],
         old['etat_retour'],
       ]),
-
-      'donnees': jsonEncode(
-        mergedData,
-      ),
-
+      'donnees': jsonEncode(mergedData),
       'sync_status': 'synced',
-
       'created_at': _firstString([
             data['created_at'],
             old['created_at'],
           ]) ??
           now,
-
       'updated_at': _firstString([
             data['updated_at'],
             now,
           ]) ??
           now,
-
       'deleted': 0,
     };
   }
 
-  // ============================================================
-  // PREMIÈRE VALEUR NON VIDE
-  // ============================================================
-
-  String? _firstString(
-    List<dynamic> values,
-  ) {
+  String? _firstString(List<dynamic> values) {
     for (final value in values) {
       final result = _stringValue(value);
 
@@ -932,13 +932,7 @@ class EmpruntRepository {
     return null;
   }
 
-  // ============================================================
-  // PARSE INT
-  // ============================================================
-
-  int? _parseInt(
-    dynamic value,
-  ) {
+  int? _parseInt(dynamic value) {
     if (value == null) {
       return null;
     }
@@ -952,23 +946,13 @@ class EmpruntRepository {
     }
 
     if (value is Map) {
-      return _parseInt(
-        value['id'],
-      );
+      return _parseInt(value['id']);
     }
 
-    return int.tryParse(
-      value.toString(),
-    );
+    return int.tryParse(value.toString());
   }
 
-  // ============================================================
-  // PARSE DOUBLE
-  // ============================================================
-
-  double? _parseDouble(
-    dynamic value,
-  ) {
+  double? _parseDouble(dynamic value) {
     if (value == null) {
       return null;
     }
@@ -977,18 +961,10 @@ class EmpruntRepository {
       return value.toDouble();
     }
 
-    return double.tryParse(
-      value.toString(),
-    );
+    return double.tryParse(value.toString());
   }
 
-  // ============================================================
-  // STRING VALUE
-  // ============================================================
-
-  String? _stringValue(
-    dynamic value,
-  ) {
+  String? _stringValue(dynamic value) {
     if (value == null) {
       return null;
     }

@@ -357,7 +357,7 @@ export default function Layout() {
             <strong>
               Gestion de Matériel
               <br />
-              audiovisuelle
+              audiovisuel
             </strong>
           </div>
 

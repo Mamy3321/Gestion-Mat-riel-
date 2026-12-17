@@ -11,6 +11,138 @@
   background: var(--background);
 
   overflow-x: hidden;
+
+  position: relative;
+}
+
+
+/* =========================================================
+   GLOBAL MODAL BACKGROUND
+   ---------------------------------------------------------
+   Rehefa misy modal ao amin'ny Outlet:
+   - sidebar -> gris
+   - topbar -> gris
+   - page -> gris
+   - tsy azo tsindriana
+   - modal ihany no mijanona mazava
+========================================================= */
+
+/*
+   Chrome moderne supporte :has().
+   Tsy mila manova ny composants modal tsirairay.
+*/
+
+.app-layout:has(
+  .projects-modal-overlay,
+  .modal-backdrop,
+  .materiel-detail-backdrop,
+  .materiel-equipment-backdrop,
+  .equipment-modal-overlay,
+  .app-modal-overlay
+)::before {
+  content: "";
+
+  position: fixed;
+
+  inset: 0;
+
+  z-index: 5000;
+
+  background: rgba(71, 78, 92, 0.62);
+
+  pointer-events: auto;
+}
+
+
+/*
+   Ny modal mihitsy dia tsy tokony ho voasaron'ilay
+   overlay global.
+*/
+
+.app-layout:has(
+  .projects-modal-overlay,
+  .modal-backdrop,
+  .materiel-detail-backdrop,
+  .materiel-equipment-backdrop,
+  .equipment-modal-overlay,
+  .app-modal-overlay
+) .projects-modal-overlay,
+.app-layout:has(
+  .projects-modal-overlay,
+  .modal-backdrop,
+  .materiel-detail-backdrop,
+  .materiel-equipment-backdrop,
+  .equipment-modal-overlay,
+  .app-modal-overlay
+) .modal-backdrop,
+.app-layout:has(
+  .projects-modal-overlay,
+  .modal-backdrop,
+  .materiel-detail-backdrop,
+  .materiel-equipment-backdrop,
+  .equipment-modal-overlay,
+  .app-modal-overlay
+) .materiel-detail-backdrop,
+.app-layout:has(
+  .projects-modal-overlay,
+  .modal-backdrop,
+  .materiel-detail-backdrop,
+  .materiel-equipment-backdrop,
+  .equipment-modal-overlay,
+  .app-modal-overlay
+) .materiel-equipment-backdrop,
+.app-layout:has(
+  .projects-modal-overlay,
+  .modal-backdrop,
+  .materiel-detail-backdrop,
+  .materiel-equipment-backdrop,
+  .equipment-modal-overlay,
+  .app-modal-overlay
+) .equipment-modal-overlay,
+.app-layout:has(
+  .projects-modal-overlay,
+  .modal-backdrop,
+  .materiel-detail-backdrop,
+  .materiel-equipment-backdrop,
+  .equipment-modal-overlay,
+  .app-modal-overlay
+) .app-modal-overlay {
+  z-index: 9999;
+}
+
+
+/*
+   IMPORTANT :
+   Tsy manao double gris.
+   Ilay overlay global etsy ambony no manao ny gris.
+*/
+
+.projects-modal-overlay,
+.modal-backdrop,
+.materiel-detail-backdrop,
+.materiel-equipment-backdrop,
+.equipment-modal-overlay,
+.app-modal-overlay {
+  background: transparent;
+}
+
+
+/*
+   Ny contenu an'ilay modal dia mbola mazava
+   ary azo tsindriana.
+*/
+
+.projects-modal-overlay .projects-modal,
+.modal-backdrop .modal-view,
+.materiel-detail-backdrop .modal-view,
+.materiel-equipment-backdrop .equipment-modal,
+.equipment-modal-overlay .equipment-modal,
+.app-modal-overlay .app-modal {
+  position: relative;
+
+  z-index: 10000;
+
+  pointer-events: auto;
 }
 
 
@@ -370,7 +502,7 @@ html.dark .danger-link:hover {
 
 
 /* =========================================================
-   SIDEBAR OVERLAY
+   SIDEBAR OVERLAY MOBILE
 ========================================================= */
 
 .sidebar-overlay {
@@ -822,7 +954,6 @@ html.dark .danger-link:hover {
 
 
 /*
-   IMPORTANT :
    Le modal est lui-même au-dessus de tout.
 */
 

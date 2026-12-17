@@ -27,62 +27,253 @@ class _ProjectDetailScreenState
   late Future<dynamic> _future = _fetch();
 
   // ============================================================
+  // OFFLINE RESERVATION STATUS
+  // ============================================================
+
+  final Map<int, String> _offlineReservationStatuses =
+      <int, String>{};
+
+  // ============================================================
   // FETCH PROJECT
   // ============================================================
 
   Future<dynamic> _fetch() async {
-    try {
-      final local = await ProjetRepository.instance
-          .getLocalDetailByServerId(widget.id);
+    Map<String, dynamic>? project;
 
-      if (local != null && local.isNotEmpty) {
-        return local;
-      }
-    } catch (_) {}
-
-    if (Api.isOffline) {
-      throw Exception(
-        'Projet indisponible hors ligne.',
-      );
-    }
-
-    try {
-      final online = await ProjetRepository.instance
-          .syncDetailFromServer(widget.id);
-
-      if (online != null && online.isNotEmpty) {
-        return online;
-      }
-    } catch (_) {}
+    // ==========================================================
+    // ONLINE : SERVEUR PRIORITAIRE
+    // ==========================================================
 
     if (!Api.isOffline) {
+      // 1. Récupération directe du détail depuis le serveur.
       try {
-        final result = await Api.get(
-          '/projets/${widget.id}/',
-          cache: false,
-        );
+        final Map<String, dynamic>? online =
+            await ProjetRepository.instance
+                .syncDetailFromServer(widget.id);
 
-        if (result is Map) {
-          return Map<String, dynamic>.from(result);
+        if (online != null && online.isNotEmpty) {
+          project = Map<String, dynamic>.from(
+            online,
+          );
+        }
+      } catch (_) {}
+
+      // 2. Deuxième tentative directe API.
+      if (project == null || project.isEmpty) {
+        try {
+          final result = await Api.get(
+            '/projets/${widget.id}/',
+            cache: false,
+          );
+
+          if (result is Map && result.isNotEmpty) {
+            project = Map<String, dynamic>.from(
+              result,
+            );
+          }
+        } catch (_) {}
+      }
+    }
+
+    // ==========================================================
+    // SQLITE
+    // ==========================================================
+
+    if (project == null || project.isEmpty) {
+      try {
+        final Map<String, dynamic>? local =
+            await ProjetRepository.instance
+                .getLocalDetailByServerId(widget.id);
+
+        if (local != null && local.isNotEmpty) {
+          project = Map<String, dynamic>.from(
+            local,
+          );
         }
       } catch (_) {}
     }
 
-    throw Exception(
-      'Impossible de charger le projet.',
+    if (project == null || project.isEmpty) {
+      if (Api.isOffline) {
+        throw Exception(
+          'Projet indisponible hors ligne.',
+        );
+      }
+
+      throw Exception(
+        'Impossible de charger le projet.',
+      );
+    }
+
+    // ==========================================================
+    // APPLICATION DES STATUTS OFFLINE LOCAUX
+    // ==========================================================
+
+    _applyOfflineReservationStatuses(
+      project,
+    );
+
+    return project;
+  }
+
+  // ============================================================
+  // APPLY OFFLINE RESERVATION STATUSES
+  // ============================================================
+
+  void _applyOfflineReservationStatuses(
+    Map<String, dynamic> project,
+  ) {
+    if (_offlineReservationStatuses.isEmpty) {
+      return;
+    }
+
+    final reservations =
+        project['reservations'];
+
+    if (reservations is! List) {
+      return;
+    }
+
+    for (final raw in reservations) {
+      if (raw is! Map) {
+        continue;
+      }
+
+      final reservation =
+          Map<String, dynamic>.from(raw);
+
+      final id = int.tryParse(
+        reservation['id']?.toString() ?? '',
+      );
+
+      if (id == null) {
+        continue;
+      }
+
+      final localStatus =
+          _offlineReservationStatuses[id];
+
+      if (localStatus == null ||
+          localStatus.isEmpty) {
+        continue;
+      }
+
+      reservation['statut'] = localStatus;
+
+      final index =
+          reservations.indexOf(raw);
+
+      if (index >= 0) {
+        reservations[index] = reservation;
+      }
+    }
+
+    project['reservations'] = reservations;
+  }
+
+  // ============================================================
+  // SAVE OFFLINE RESERVATION STATUS
+  // ============================================================
+
+  void _setOfflineReservationStatus(
+    int reservationId,
+    String status,
+  ) {
+    _offlineReservationStatuses[
+        reservationId] = status;
+  }
+
+  // ============================================================
+  // RELOAD PROJECT
+  // ============================================================
+
+  Future<dynamic> _reload() async {
+    if (!mounted) {
+      return null;
+    }
+
+    final future = _fetch();
+
+    setState(() {
+      _future = future;
+    });
+
+    try {
+      return await future;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // ============================================================
+  // CHECK IF ALL RETURNS ARE FINISHED
+  // ============================================================
+
+  bool _allReservationsReturned(
+    dynamic data,
+  ) {
+    if (data is! Map) {
+      return false;
+    }
+
+    final project =
+        Map<String, dynamic>.from(data);
+
+    final reservations =
+        project['reservations'] is List
+            ? project['reservations'] as List
+            : const [];
+
+    final activeReservations = reservations
+        .whereType<Map>()
+        .map(
+          (raw) => Map<String, dynamic>.from(raw),
+        )
+        .where(
+          (reservation) =>
+              _reservationStatus(
+                reservation['statut'],
+              ) !=
+              'annulee',
+        )
+        .toList();
+
+    if (activeReservations.isEmpty) {
+      return false;
+    }
+
+    return activeReservations.every(
+      (reservation) =>
+          _reservationStatus(
+            reservation['statut'],
+          ) ==
+          'retournee',
     );
   }
 
-  Future<void> _reload() async {
+  // ============================================================
+  // AUTO CLOSE AFTER ALL RETURNS
+  // ============================================================
+
+  Future<void> _closeIfAllReturnsFinished() async {
     if (!mounted) {
       return;
     }
 
-    setState(() {
-      _future = _fetch();
-    });
+    try {
+      final data = await _future;
 
-    await _future.catchError((_) {});
+      if (!mounted) {
+        return;
+      }
+
+      if (_allReservationsReturned(data)) {
+        Navigator.pop(
+          context,
+          true,
+        );
+      }
+    } catch (_) {}
   }
 
   // ============================================================
@@ -90,39 +281,58 @@ class _ProjectDetailScreenState
   // ============================================================
 
   DateTime? _parseDateOnly(dynamic value) {
-    if (value == null) {return null;
+    if (value == null) {
+      return null;
     }
 
     final text = value.toString().trim();
 
-    if (text.isEmpty) {return null;
+    if (text.isEmpty) {
+      return null;
     }
 
-    final datePart = text.length >= 10 ? text.substring(0, 10) : text;
-    final parsed = DateTime.tryParse(datePart);
+    final datePart =
+        text.length >= 10
+            ? text.substring(0, 10)
+            : text;
 
-    if (parsed == null) {return null}
+    final parsed =
+        DateTime.tryParse(datePart);
 
-    return DateTime(parsed.year, parsed.month, parsed.day,
+    if (parsed == null) {
+      return null;
+    }
+
+    return DateTime(
+      parsed.year,
+      parsed.month,
+      parsed.day,
     );
   }
 
   String _dateOnly(DateTime date) {
-    final year = date.year.toString().padLeft(4, '0');
-    final month = date.month.toString().padLeft(2, '0');
-    final day = date.day.toString().padLeft(2, '0');
+    final year =
+        date.year.toString().padLeft(4, '0');
+    final month =
+        date.month.toString().padLeft(2, '0');
+    final day =
+        date.day.toString().padLeft(2, '0');
 
     return '$year-$month-$day';
   }
 
   String _displayDate(dynamic value) {
-    final date = _parseDateOnly(value);
+    final date =
+        _parseDateOnly(value);
 
-    if (date == null) {return '-';
+    if (date == null) {
+      return '-';
     }
 
-    final day = date.day.toString().padLeft(2, '0');
-    final month = date.month.toString().padLeft(2, '0');
+    final day =
+        date.day.toString().padLeft(2, '0');
+    final month =
+        date.month.toString().padLeft(2, '0');
 
     return '$day/$month/${date.year}';
   }
@@ -132,14 +342,27 @@ class _ProjectDetailScreenState
   // ============================================================
 
   String _projectStatus(dynamic value) {
-    final status = value?.toString().trim() ?? '';
+    final raw =
+        value?.toString().trim().toLowerCase() ?? '';
 
-    switch (status) {
+    switch (raw) {
       case 'preparation':
+      case 'en_preparation':
+      case 'en préparation':
+        return 'preparation';
+
       case 'en_cours':
+      case 'en cours':
+        return 'en_cours';
+
       case 'termine':
+      case 'terminé':
+        return 'termine';
+
       case 'annule':
-        return status;
+      case 'annulé':
+        return 'annule';
+
       default:
         return 'preparation';
     }
@@ -164,7 +387,8 @@ class _ProjectDetailScreenState
     BuildContext context,
     String status,
   ) {
-    final scheme = Theme.of(context).colorScheme;
+    final scheme =
+        Theme.of(context).colorScheme;
 
     switch (status) {
       case 'preparation':
@@ -184,8 +408,38 @@ class _ProjectDetailScreenState
   // RESERVATION STATUS
   // ============================================================
 
-  String _reservationStatusLabel(String status) {
-    switch (status) {
+  String _reservationStatus(
+    dynamic value,
+  ) {
+    final raw =
+        value?.toString().trim().toLowerCase() ?? '';
+
+    switch (raw) {
+      case 'reservee':
+      case 'réservée':
+      case 'reserve':
+        return 'reservee';
+
+      case 'sortie':
+        return 'sortie';
+
+      case 'retournee':
+      case 'retournée':
+        return 'retournee';
+
+      case 'annulee':
+      case 'annulée':
+        return 'annulee';
+
+      default:
+        return raw;
+    }
+  }
+
+  String _reservationStatusLabel(
+    String status,
+  ) {
+    switch (_reservationStatus(status)) {
       case 'reservee':
         return 'Réservée';
       case 'sortie':
@@ -195,7 +449,9 @@ class _ProjectDetailScreenState
       case 'annulee':
         return 'Annulée';
       default:
-        return status.isEmpty ? 'Inconnu' : status;
+        return status.isEmpty
+            ? 'Inconnu'
+            : status;
     }
   }
 
@@ -203,9 +459,10 @@ class _ProjectDetailScreenState
     BuildContext context,
     String status,
   ) {
-    final scheme = Theme.of(context).colorScheme;
+    final scheme =
+        Theme.of(context).colorScheme;
 
-    switch (status) {
+    switch (_reservationStatus(status)) {
       case 'reservee':
         return Colors.blue;
       case 'sortie':
@@ -226,10 +483,13 @@ class _ProjectDetailScreenState
   Map<String, dynamic> _materialFromReservation(
     Map<String, dynamic> reservation,
   ) {
-    final material = reservation['materiel'];
+    final material =
+        reservation['materiel'];
 
     if (material is Map) {
-      return Map<String, dynamic>.from(material);
+      return Map<String, dynamic>.from(
+        material,
+      );
     }
 
     return <String, dynamic>{};
@@ -239,16 +499,20 @@ class _ProjectDetailScreenState
     Map<String, dynamic> material,
     Map<String, dynamic> reservation,
   ) {
-    final name = material['nom']?.toString().trim();
+    final name =
+        material['nom']?.toString().trim();
 
     if (name != null && name.isNotEmpty) {
       return name;
     }
 
     final fallback =
-        reservation['materiel_nom']?.toString().trim();
+        reservation['materiel_nom']
+            ?.toString()
+            .trim();
 
-    if (fallback != null && fallback.isNotEmpty) {
+    if (fallback != null &&
+        fallback.isNotEmpty) {
       return fallback;
     }
 
@@ -259,7 +523,10 @@ class _ProjectDetailScreenState
     Map<String, dynamic> material,
     Map<String, dynamic> reservation,
   ) {
-    final qr = material['qr_code']?.toString().trim();
+    final qr =
+        material['qr_code']
+            ?.toString()
+            .trim();
 
     if (qr != null && qr.isNotEmpty) {
       return qr;
@@ -282,7 +549,8 @@ class _ProjectDetailScreenState
   List<Map<String, dynamic>> _directAccessories(
     Map<String, dynamic> material,
   ) {
-    final raw = material['accessoires'];
+    final raw =
+        material['accessoires'];
 
     if (raw is! List) {
       return [];
@@ -291,7 +559,8 @@ class _ProjectDetailScreenState
     return raw
         .whereType<Map>()
         .map(
-          (item) => Map<String, dynamic>.from(item),
+          (item) =>
+              Map<String, dynamic>.from(item),
         )
         .toList();
   }
@@ -303,12 +572,16 @@ class _ProjectDetailScreenState
   List<Map<String, dynamic>> _flattenEquipment(
     Map<String, dynamic> material,
   ) {
-    final result = <Map<String, dynamic>>[];
+    final result =
+        <Map<String, dynamic>>[];
 
-    void walk(Map<String, dynamic> item) {
+    void walk(
+      Map<String, dynamic> item,
+    ) {
       result.add(item);
 
-      final children = item['accessoires'];
+      final children =
+          item['accessoires'];
 
       if (children is! List) {
         return;
@@ -317,7 +590,9 @@ class _ProjectDetailScreenState
       for (final child in children) {
         if (child is Map) {
           walk(
-            Map<String, dynamic>.from(child),
+            Map<String, dynamic>.from(
+              child,
+            ),
           );
         }
       }
@@ -335,7 +610,8 @@ class _ProjectDetailScreenState
   Future<Map<String, dynamic>?> _loadMaterialDetail(
     Map<String, dynamic> reservation,
   ) async {
-    final material = reservation['materiel'];
+    final material =
+        reservation['materiel'];
 
     int? materialId;
 
@@ -350,7 +626,9 @@ class _ProjectDetailScreenState
     }
 
     materialId ??= int.tryParse(
-      reservation['materiel_id']?.toString() ?? '',
+      reservation['materiel_id']
+              ?.toString() ??
+          '',
     );
 
     if (materialId == null) {
@@ -358,42 +636,91 @@ class _ProjectDetailScreenState
     }
 
     // ==========================================================
-    // SQLITE PRIORITAIRE
+    // ONLINE : SERVEUR PRIORITAIRE
+    // ==========================================================
+
+    if (!Api.isOffline) {
+      try {
+        final result = await Api.get(
+          '/materiels/$materialId/',
+          cache: false,
+        );
+
+        if (result is Map &&
+            result.isNotEmpty) {
+          return Map<String, dynamic>.from(
+            result,
+          );
+        }
+      } catch (_) {}
+    }
+
+    // ==========================================================
+    // SQLITE
     // ==========================================================
 
     try {
       final localMaterial =
-          await MaterielRepository.instance .getLocalByServerId(materialId);
+          await MaterielRepository.instance
+              .getLocalByServerId(
+        materialId,
+      );
 
       if (localMaterial != null) {
-        Map<String, dynamic> localData = <String, dynamic>{};
-        final rawData = localMaterial['donnees'];
+        Map<String, dynamic> localData =
+            <String, dynamic>{};
 
-        if (rawData is String && rawData.trim().isNotEmpty) {
+        final rawData =
+            localMaterial['donnees'];
+
+        if (rawData is String &&
+            rawData.trim().isNotEmpty) {
           try {
-            final decoded = jsonDecode(rawData);
-            if (decoded is Map) { localData = Map<String, dynamic>.from(decoded);}
+            final decoded =
+                jsonDecode(rawData);
+
+            if (decoded is Map) {
+              localData =
+                  Map<String, dynamic>.from(
+                decoded,
+              );
+            }
           } catch (_) {}
         }
 
         if (localData.isEmpty) {
-          localData = <String, dynamic>{
-            'id': localMaterial['server_id'],
-            'nom': localMaterial['nom'],
-            'categorie': localMaterial['categorie'],
+          localData =
+              <String, dynamic>{
+            'id':
+                localMaterial['server_id'],
+            'nom':
+                localMaterial['nom'],
+            'categorie':
+                localMaterial['categorie'],
             'categorie_nom':
-                localMaterial['categorie_nom'],
-            'marque': localMaterial['marque'],
-            'modele': localMaterial['modele'],
+                localMaterial[
+                    'categorie_nom'],
+            'marque':
+                localMaterial['marque'],
+            'modele':
+                localMaterial['modele'],
             'numero_serie':
-                localMaterial['numero_serie'],
-            'qr_code': localMaterial['qr_code'],
-            'statut': localMaterial['statut'],
-            'etat': localMaterial['etat'],
+                localMaterial[
+                    'numero_serie'],
+            'qr_code':
+                localMaterial['qr_code'],
+            'statut':
+                localMaterial['statut'],
+            'etat':
+                localMaterial['etat'],
             'loue_a_tiers':
-                (localMaterial['loue_a_tiers'] ?? 0) == 1,
+                (localMaterial[
+                            'loue_a_tiers'] ??
+                        0) ==
+                    1,
             'kit_parent':
-                localMaterial['kit_parent'],
+                localMaterial[
+                    'kit_parent'],
           };
         }
 
@@ -403,44 +730,60 @@ class _ProjectDetailScreenState
 
         final children =
             await MaterielRepository.instance
-                .getLocalChildren(materialId);
+                .getLocalChildren(
+          materialId,
+        );
 
         if (children.isNotEmpty) {
           localData['accessoires'] =
               children.map((child) {
             final childData =
                 <String, dynamic>{
-              'id': child['server_id'],
-              'nom': child['nom'],
-              'categorie': child['categorie'],
+              'id':
+                  child['server_id'],
+              'nom':
+                  child['nom'],
+              'categorie':
+                  child['categorie'],
               'categorie_nom':
                   child['categorie_nom'],
-              'marque': child['marque'],
-              'modele': child['modele'],
+              'marque':
+                  child['marque'],
+              'modele':
+                  child['modele'],
               'numero_serie':
                   child['numero_serie'],
-              'qr_code': child['qr_code'],
-              'statut': child['statut'],
-              'etat': child['etat'],
+              'qr_code':
+                  child['qr_code'],
+              'statut':
+                  child['statut'],
+              'etat':
+                  child['etat'],
               'loue_a_tiers':
-                  (child['loue_a_tiers'] ?? 0) == 1,
+                  (child[
+                              'loue_a_tiers'] ??
+                          0) ==
+                      1,
               'kit_parent':
                   child['kit_parent'],
             };
 
-            final childRaw = child['donnees'];
+            final childRaw =
+                child['donnees'];
 
             if (childRaw is String &&
                 childRaw.trim().isNotEmpty) {
               try {
-                final decoded = jsonDecode(childRaw);
+                final decoded =
+                    jsonDecode(childRaw);
 
                 if (decoded is Map) {
                   childData.addAll(
-                    Map<String, dynamic>.from(decoded),
+                    Map<String, dynamic>.from(
+                      decoded,
+                    ),
                   );
 
-                  // Le QR SQLite reste prioritaire.
                   childData['qr_code'] =
                       child['qr_code'];
                 }
@@ -470,29 +813,12 @@ class _ProjectDetailScreenState
 
     if (Api.isOffline) {
       if (material is Map) {
-        return Map<String, dynamic>.from(material);
+        return Map<String, dynamic>.from(
+          material,
+        );
       }
 
       return null;
-    }
-
-    // ==========================================================
-    // SERVEUR
-    // ==========================================================
-
-    try {
-      final result = await Api.get(
-        '/materiels/$materialId/',
-        cache: false,
-      );
-
-      if (result is Map) {
-        return Map<String, dynamic>.from(result);
-      }
-    } catch (_) {}
-
-    if (material is Map) {
-      return Map<String, dynamic>.from(material);
     }
 
     return null;
@@ -509,10 +835,12 @@ class _ProjectDetailScreenState
       return null;
     }
 
-    final result = await Navigator.push<String>(
+    final result =
+        await Navigator.push<String>(
       context,
       MaterialPageRoute(
-        builder: (_) => QrScannerScreen(
+        builder: (_) =>
+            QrScannerScreen(
           title: title,
         ),
       ),
@@ -530,7 +858,8 @@ class _ProjectDetailScreenState
   // ============================================================
 
   Future<bool> _verifyEquipmentList({
-    required List<Map<String, dynamic>> equipment,
+    required List<Map<String, dynamic>>
+        equipment,
     required String operation,
   }) async {
     if (equipment.isEmpty) {
@@ -543,7 +872,8 @@ class _ProjectDetailScreenState
 
     final checked = <int>{};
 
-    final result = await showDialog<bool>(
+    final result =
+        await showDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) {
@@ -553,15 +883,18 @@ class _ProjectDetailScreenState
             setDialogState,
           ) {
             final allChecked =
-                checked.length == equipment.length;
+                checked.length ==
+                    equipment.length;
 
             return AlertDialog(
               title: Row(
                 children: [
                   Icon(
                     operation == 'Sortie'
-                        ? Icons.inventory_2_outlined
-                        : Icons.assignment_return_outlined,
+                        ? Icons
+                            .inventory_2_outlined
+                        : Icons
+                            .assignment_return_outlined,
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -573,69 +906,96 @@ class _ProjectDetailScreenState
               ),
               content: SizedBox(
                 width: 520,
-                child: SingleChildScrollView(
+                child:
+                    SingleChildScrollView(
                   child: Column(
-                    mainAxisSize: MainAxisSize.min,
+                    mainAxisSize:
+                        MainAxisSize.min,
                     crossAxisAlignment:
-                        CrossAxisAlignment.start,
+                        CrossAxisAlignment
+                            .start,
                     children: [
                       Text(
                         'Contrôlez physiquement chaque élément '
                         'du matériel, puis cochez-le.',
                         style: TextStyle(
-                          color: Theme.of(dialogContext)
+                          color: Theme.of(
+                            dialogContext,
+                          )
                               .colorScheme
                               .onSurfaceVariant,
                         ),
                       ),
-                      const SizedBox(height: 14),
-
+                      const SizedBox(
+                        height: 14,
+                      ),
                       Container(
-                        width: double.infinity,
+                        width:
+                            double.infinity,
                         padding:
-                            const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: Theme.of(dialogContext)
+                            const EdgeInsets
+                                .all(12),
+                        decoration:
+                            BoxDecoration(
+                          color: Theme.of(
+                            dialogContext,
+                          )
                               .colorScheme
                               .surfaceContainerHighest,
                           borderRadius:
-                              BorderRadius.circular(12),
+                              BorderRadius
+                                  .circular(
+                            12,
+                          ),
                         ),
                         child: Row(
                           children: [
                             Icon(
                               allChecked
-                                  ? Icons.check_circle_outline
-                                  : Icons.checklist_outlined,
+                                  ? Icons
+                                      .check_circle_outline
+                                  : Icons
+                                      .checklist_outlined,
                               color: allChecked
-                                  ? Colors.green
+                                  ? Colors
+                                      .green
                                   : Theme.of(
                                       dialogContext,
                                     )
                                       .colorScheme
                                       .primary,
                             ),
-                            const SizedBox(width: 10),
+                            const SizedBox(
+                              width: 10,
+                            ),
                             Expanded(
                               child: Text(
-                                '${checked.length} / ${equipment.length} '
+                                '${checked.length} / '
+                                '${equipment.length} '
                                 'élément(s) contrôlé(s)',
-                                style: const TextStyle(
+                                style:
+                                    const TextStyle(
                                   fontWeight:
-                                      FontWeight.w700,
+                                      FontWeight
+                                          .w700,
                                 ),
                               ),
                             ),
                           ],
                         ),
                       ),
-
-                      const SizedBox(height: 12),
-
-                      ...equipment.asMap().entries.map(
+                      const SizedBox(
+                        height: 12,
+                      ),
+                      ...equipment
+                          .asMap()
+                          .entries
+                          .map(
                         (entry) {
-                          final index = entry.key;
-                          final item = entry.value;
+                          final index =
+                              entry.key;
+                          final item =
+                              entry.value;
 
                           final rawName =
                               item['nom']
@@ -644,9 +1004,11 @@ class _ProjectDetailScreenState
 
                           final name =
                               rawName != null &&
-                                      rawName.isNotEmpty
+                                      rawName
+                                          .isNotEmpty
                                   ? rawName
-                                  : 'Équipement ${index + 1}';
+                                  : 'Équipement '
+                                      '${index + 1}';
 
                           final rawQr =
                               item['qr_code']
@@ -655,18 +1017,25 @@ class _ProjectDetailScreenState
 
                           final hasQr =
                               rawQr != null &&
-                                  rawQr.isNotEmpty;
+                                  rawQr
+                                      .isNotEmpty;
 
                           final isChecked =
-                              checked.contains(index);
+                              checked
+                                  .contains(
+                            index,
+                          );
 
                           return Container(
                             margin:
-                                const EdgeInsets.only(
+                                const EdgeInsets
+                                    .only(
                               bottom: 8,
                             ),
-                            decoration: BoxDecoration(
-                              border: Border.all(
+                            decoration:
+                                BoxDecoration(
+                              border:
+                                  Border.all(
                                 color: isChecked
                                     ? Theme.of(
                                         dialogContext,
@@ -679,7 +1048,10 @@ class _ProjectDetailScreenState
                                         .dividerColor,
                               ),
                               borderRadius:
-                                  BorderRadius.circular(12),
+                                  BorderRadius
+                                      .circular(
+                                12,
+                              ),
                               color: isChecked
                                   ? Theme.of(
                                       dialogContext,
@@ -687,48 +1059,66 @@ class _ProjectDetailScreenState
                                       .colorScheme
                                       .primary
                                       .withValues(
-                                        alpha: 0.06,
+                                        alpha:
+                                            0.06,
                                       )
                                   : null,
                             ),
-                            child: CheckboxListTile(
-                              value: isChecked,
+                            child:
+                                CheckboxListTile(
+                              value:
+                                  isChecked,
                               controlAffinity:
                                   ListTileControlAffinity
                                       .leading,
                               contentPadding:
-                                  const EdgeInsets.symmetric(
-                                horizontal: 12,
+                                  const EdgeInsets
+                                      .symmetric(
+                                horizontal:
+                                    12,
                                 vertical: 4,
                               ),
-                              onChanged: (value) {
-                                setDialogState(() {
-                                  if (value == true) {
-                                    checked.add(index);
-                                  } else {
-                                    checked.remove(index);
-                                  }
-                                });
+                              onChanged:
+                                  (value) {
+                                setDialogState(
+                                  () {
+                                    if (value ==
+                                        true) {
+                                      checked.add(
+                                        index,
+                                      );
+                                    } else {
+                                      checked.remove(
+                                        index,
+                                      );
+                                    }
+                                  },
+                                );
                               },
                               title: Text(
                                 name,
                                 style:
                                     const TextStyle(
                                   fontWeight:
-                                      FontWeight.w700,
+                                      FontWeight
+                                          .w700,
                                 ),
                               ),
-                              subtitle: Text(
+                              subtitle:
+                                  Text(
                                 hasQr
                                     ? 'QR Code disponible — '
                                       'contrôle manuel'
                                     : 'Sans QR Code — '
                                       'contrôle manuel',
                               ),
-                              secondary: Icon(
+                              secondary:
+                                  Icon(
                                 hasQr
-                                    ? Icons.qr_code_2_outlined
-                                    : Icons.inventory_2_outlined,
+                                    ? Icons
+                                        .qr_code_2_outlined
+                                    : Icons
+                                        .inventory_2_outlined,
                                 color: isChecked
                                     ? Theme.of(
                                         dialogContext,
@@ -745,37 +1135,53 @@ class _ProjectDetailScreenState
                           );
                         },
                       ),
-
                       if (allChecked) ...[
-                        const SizedBox(height: 4),
+                        const SizedBox(
+                          height: 4,
+                        ),
                         Container(
-                          width: double.infinity,
+                          width:
+                              double.infinity,
                           padding:
-                              const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: Colors.green
-                                .withValues(alpha: 0.10),
+                              const EdgeInsets
+                                  .all(12),
+                          decoration:
+                              BoxDecoration(
+                            color: Colors
+                                .green
+                                .withValues(
+                              alpha: 0.10,
+                            ),
                             borderRadius:
-                                BorderRadius.circular(12),
+                                BorderRadius
+                                    .circular(
+                              12,
+                            ),
                           ),
                           child: const Row(
                             crossAxisAlignment:
-                                CrossAxisAlignment.start,
+                                CrossAxisAlignment
+                                    .start,
                             children: [
                               Icon(
                                 Icons
                                     .check_circle_outline,
-                                color: Colors.green,
+                                color:
+                                    Colors.green,
                               ),
-                              SizedBox(width: 10),
+                              SizedBox(
+                                width: 10,
+                              ),
                               Expanded(
                                 child: Text(
                                   'Tous les équipements ont été '
                                   'contrôlés. Vous pouvez maintenant '
                                   'scanner le matériel principal.',
-                                  style: TextStyle(
+                                  style:
+                                      TextStyle(
                                     fontWeight:
-                                        FontWeight.w700,
+                                        FontWeight
+                                            .w700,
                                   ),
                                 ),
                               ),
@@ -795,7 +1201,8 @@ class _ProjectDetailScreenState
                       false,
                     );
                   },
-                  child: const Text('Annuler'),
+                  child:
+                      const Text('Annuler'),
                 ),
                 FilledButton.icon(
                   onPressed: allChecked
@@ -807,7 +1214,8 @@ class _ProjectDetailScreenState
                         }
                       : null,
                   icon: const Icon(
-                    Icons.qr_code_scanner,
+                    Icons
+                        .qr_code_scanner,
                   ),
                   label: const Text(
                     'Scanner le matériel',
@@ -828,19 +1236,23 @@ class _ProjectDetailScreenState
   // ============================================================
 
   Future<bool> _verifyParentMaterialQr({
-    required Map<String, dynamic> material,
-    required Map<String, dynamic> reservation,
+    required Map<String, dynamic>
+        material,
+    required Map<String, dynamic>
+        reservation,
   }) async {
     if (!mounted) {
       return false;
     }
 
-    final materialName = _materialName(
+    final materialName =
+        _materialName(
       material,
       reservation,
     );
 
-    final expectedQr = _materialQr(
+    final expectedQr =
+        _materialQr(
       material,
       reservation,
     );
@@ -865,7 +1277,8 @@ class _ProjectDetailScreenState
         return false;
       }
 
-      if (scanned == null || scanned.isEmpty) {
+      if (scanned == null ||
+          scanned.isEmpty) {
         toast(
           context,
           'Contrôle annulé.',
@@ -876,21 +1289,18 @@ class _ProjectDetailScreenState
       final normalizedScanned =
           scanned.trim().toUpperCase();
 
-      // ========================================================
-      // SQLITE
-      // ========================================================
-
       final localMaterial =
-          await MaterielRepository.instance.getByQrCode(
-        scanned,
-      );
+          await MaterielRepository
+              .instance
+              .getByQrCode(scanned);
 
       if (!mounted) {
         return false;
       }
 
       if (localMaterial == null) {
-        final retry = await showDialog<bool>(
+        final retry =
+            await showDialog<bool>(
           context: context,
           barrierDismissible: false,
           builder: (dialogContext) {
@@ -912,7 +1322,8 @@ class _ProjectDetailScreenState
                       false,
                     );
                   },
-                  child: const Text('Annuler'),
+                  child:
+                      const Text('Annuler'),
                 ),
                 FilledButton.icon(
                   onPressed: () {
@@ -922,9 +1333,11 @@ class _ProjectDetailScreenState
                     );
                   },
                   icon: const Icon(
-                    Icons.qr_code_scanner,
+                    Icons
+                        .qr_code_scanner,
                   ),
-                  label: const Text('Rescanner'),
+                  label:
+                      const Text('Rescanner'),
                 ),
               ],
             );
@@ -942,10 +1355,6 @@ class _ProjectDetailScreenState
         return false;
       }
 
-      // ========================================================
-      // QR SCANNE = QR ATTENDU
-      // ========================================================
-
       final localQr =
           localMaterial['qr_code']
               ?.toString()
@@ -954,18 +1363,17 @@ class _ProjectDetailScreenState
       final normalizedLocalQr =
           localQr?.toUpperCase();
 
-      if (normalizedScanned != normalizedExpected ||
-          normalizedLocalQr != normalizedScanned) {
+      if (normalizedScanned !=
+              normalizedExpected ||
+          normalizedLocalQr !=
+              normalizedScanned) {
         final localName =
             localMaterial['nom']
                 ?.toString()
                 .trim();
 
-        if (!mounted) {
-          return false;
-        }
-
-        final retry = await showDialog<bool>(
+        final retry =
+            await showDialog<bool>(
           context: context,
           barrierDismissible: false,
           builder: (dialogContext) {
@@ -990,7 +1398,8 @@ class _ProjectDetailScreenState
                       false,
                     );
                   },
-                  child: const Text('Annuler'),
+                  child:
+                      const Text('Annuler'),
                 ),
                 FilledButton.icon(
                   onPressed: () {
@@ -1000,9 +1409,11 @@ class _ProjectDetailScreenState
                     );
                   },
                   icon: const Icon(
-                    Icons.qr_code_scanner,
+                    Icons
+                        .qr_code_scanner,
                   ),
-                  label: const Text('Rescanner'),
+                  label:
+                      const Text('Rescanner'),
                 ),
               ],
             );
@@ -1040,7 +1451,8 @@ class _ProjectDetailScreenState
   // ============================================================
 
   Future<void> _controlSortie(
-    Map<String, dynamic> reservation,
+    Map<String, dynamic>
+        reservation,
   ) async {
     if (!Api.canWrite) {
       toast(
@@ -1051,13 +1463,16 @@ class _ProjectDetailScreenState
     }
 
     final status =
-        reservation['statut']?.toString() ?? '';
+        _reservationStatus(
+      reservation['statut'],
+    );
 
     if (status != 'reservee') {
       toast(
         context,
         'Cette réservation n’est plus en attente de sortie.',
       );
+      await _reload();
       return;
     }
 
@@ -1073,7 +1488,9 @@ class _ProjectDetailScreenState
     }
 
     final material =
-        await _loadMaterialDetail(reservation);
+        await _loadMaterialDetail(
+      reservation,
+    );
 
     if (!mounted) {
       return;
@@ -1098,26 +1515,15 @@ class _ProjectDetailScreenState
       return;
     }
 
-    // ==========================================================
-    // 1. CHECKBOX DES EQUIPEMENTS
-    // ==========================================================
-
-    final checked = await _verifyEquipmentList(
+    final checked =
+        await _verifyEquipmentList(
       equipment: equipment,
       operation: 'Sortie',
     );
 
-    if (!mounted) {
+    if (!mounted || !checked) {
       return;
     }
-
-    if (!checked) {
-      return;
-    }
-
-    // ==========================================================
-    // 2. SCAN DU MATERIEL PRINCIPAL
-    // ==========================================================
 
     final parentVerified =
         await _verifyParentMaterialQr(
@@ -1125,30 +1531,9 @@ class _ProjectDetailScreenState
       reservation: reservation,
     );
 
-    if (!mounted) {
+    if (!mounted || !parentVerified) {
       return;
     }
-
-    if (!parentVerified) {
-      return;
-    }
-
-    // ==========================================================
-    // OFFLINE
-    // ==========================================================
-
-    if (Api.isOffline) {
-      toast(
-        context,
-        'Contrôle de sortie terminé hors ligne. '
-        'La sortie n’est pas enregistrée sur le serveur.',
-      );
-      return;
-    }
-
-    // ==========================================================
-    // ONLINE
-    // ==========================================================
 
     final parentQr =
         _materialQr(
@@ -1163,6 +1548,53 @@ class _ProjectDetailScreenState
       );
       return;
     }
+
+    // ==========================================================
+    // OFFLINE : ENREGISTREMENT LOCAL + QUEUE
+    // ==========================================================
+
+    if (Api.isOffline) {
+      try {
+        await Api.postQueued(
+          '/reservations/$reservationId/check-out/',
+          {
+            'qr_code': parentQr,
+          },
+        );
+
+        _setOfflineReservationStatus(
+          reservationId,
+          'sortie',
+        );
+
+        if (!mounted) {
+          return;
+        }
+
+        toast(
+          context,
+          'Sortie enregistrée hors ligne. '
+          'Elle sera synchronisée dès le retour de la connexion.',
+        );
+
+        await _reload();
+      } catch (_) {
+        if (!mounted) {
+          return;
+        }
+
+        toast(
+          context,
+          'Impossible d’enregistrer la sortie hors ligne.',
+        );
+      }
+
+      return;
+    }
+
+    // ==========================================================
+    // ONLINE
+    // ==========================================================
 
     final result = await guard(
       context,
@@ -1193,7 +1625,8 @@ class _ProjectDetailScreenState
   // ============================================================
 
   Future<void> _controlRetour(
-    Map<String, dynamic> reservation,
+    Map<String, dynamic>
+        reservation,
   ) async {
     if (!Api.canWrite) {
       toast(
@@ -1204,13 +1637,16 @@ class _ProjectDetailScreenState
     }
 
     final status =
-        reservation['statut']?.toString() ?? '';
+        _reservationStatus(
+      reservation['statut'],
+    );
 
     if (status != 'sortie') {
       toast(
         context,
         'Ce matériel n’est pas actuellement sorti.',
       );
+      await _reload();
       return;
     }
 
@@ -1226,7 +1662,9 @@ class _ProjectDetailScreenState
     }
 
     final material =
-        await _loadMaterialDetail(reservation);
+        await _loadMaterialDetail(
+      reservation,
+    );
 
     if (!mounted) {
       return;
@@ -1252,24 +1690,21 @@ class _ProjectDetailScreenState
     }
 
     // ==========================================================
-    // 1. CHECKBOX DES EQUIPEMENTS
+    // 1. CHECKBOX
     // ==========================================================
 
-    final checked = await _verifyEquipmentList(
+    final checked =
+        await _verifyEquipmentList(
       equipment: equipment,
       operation: 'Retour',
     );
 
-    if (!mounted) {
-      return;
-    }
-
-    if (!checked) {
+    if (!mounted || !checked) {
       return;
     }
 
     // ==========================================================
-    // 2. SCAN DU MATERIEL PRINCIPAL
+    // 2. QR PARENT
     // ==========================================================
 
     final parentVerified =
@@ -1278,26 +1713,13 @@ class _ProjectDetailScreenState
       reservation: reservation,
     );
 
-    if (!mounted) {
-      return;
-    }
-
-    if (!parentVerified) {
+    if (!mounted || !parentVerified) {
       return;
     }
 
     // ==========================================================
-    // ETAT RETOUR
+    // 3. ETAT RETOUR
     // ==========================================================
-
-    if (Api.isOffline) {
-      toast(
-        context,
-        'Contrôle de retour terminé hors ligne. '
-        'Le retour n’est pas enregistré sur le serveur.',
-      );
-      return;
-    }
 
     String selectedEtat = 'bon';
 
@@ -1323,7 +1745,8 @@ class _ProjectDetailScreenState
                   mainAxisSize:
                       MainAxisSize.min,
                   children: [
-                    DropdownButtonFormField<String>(
+                    DropdownButtonFormField<
+                        String>(
                       initialValue:
                           selectedEtat,
                       decoration:
@@ -1335,11 +1758,13 @@ class _ProjectDetailScreenState
                       items: const [
                         DropdownMenuItem(
                           value: 'bon',
-                          child: Text('Bon'),
+                          child:
+                              Text('Bon'),
                         ),
                         DropdownMenuItem(
                           value: 'use',
-                          child: Text('Usé'),
+                          child:
+                              Text('Usé'),
                         ),
                         DropdownMenuItem(
                           value: 'hs',
@@ -1354,11 +1779,14 @@ class _ProjectDetailScreenState
                         }
 
                         setDialogState(() {
-                          selectedEtat = value;
+                          selectedEtat =
+                              value;
                         });
                       },
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(
+                      height: 14,
+                    ),
                     TextField(
                       controller:
                           notesController,
@@ -1414,11 +1842,8 @@ class _ProjectDetailScreenState
 
     notesController.dispose();
 
-    if (!mounted) {
-      return;
-    }
-
-    if (returnFormResult != true) {
+    if (!mounted ||
+        returnFormResult != true) {
       return;
     }
 
@@ -1446,6 +1871,62 @@ class _ProjectDetailScreenState
       payload['notes'] = notes;
     }
 
+    // ==========================================================
+    // OFFLINE : ENREGISTREMENT LOCAL + QUEUE
+    // ==========================================================
+
+    if (Api.isOffline) {
+      try {
+        await Api.postQueued(
+          '/reservations/$reservationId/check-in/',
+          payload,
+        );
+
+        _setOfflineReservationStatus(
+          reservationId,
+          'retournee',
+        );
+
+        if (!mounted) {
+          return;
+        }
+
+        toast(
+          context,
+          'Retour enregistré hors ligne. '
+          'Il sera synchronisé dès le retour de la connexion.',
+        );
+
+        final data = await _reload();
+
+        if (!mounted) {
+          return;
+        }
+
+        if (_allReservationsReturned(data)) {
+          Navigator.pop(
+            context,
+            true,
+          );
+        }
+      } catch (_) {
+        if (!mounted) {
+          return;
+        }
+
+        toast(
+          context,
+          'Impossible d’enregistrer le retour hors ligne.',
+        );
+      }
+
+      return;
+    }
+
+    // ==========================================================
+    // ONLINE
+    // ==========================================================
+
     final result = await guard(
       context,
       () => Api.post(
@@ -1464,7 +1945,18 @@ class _ProjectDetailScreenState
         'Retour enregistré.',
       );
 
-      await _reload();
+      final data = await _reload();
+
+      if (!mounted) {
+        return;
+      }
+
+      if (_allReservationsReturned(data)) {
+        Navigator.pop(
+          context,
+          true,
+        );
+      }
     }
   }
 
@@ -1514,11 +2006,8 @@ class _ProjectDetailScreenState
       },
     );
 
-    if (!mounted) {
-      return;
-    }
-
-    if (confirmed != true) {
+    if (!mounted ||
+        confirmed != true) {
       return;
     }
 
@@ -1559,11 +2048,8 @@ class _ProjectDetailScreenState
       ),
     );
 
-    if (!mounted) {
-      return;
-    }
-
-    if (data == null) {
+    if (!mounted ||
+        data == null) {
       return;
     }
 
@@ -1571,7 +2057,9 @@ class _ProjectDetailScreenState
         ? data
             .whereType<Map>()
             .map(
-              (e) => Map<String, dynamic>.from(e),
+              (e) => Map<String, dynamic>.from(
+                e,
+              ),
             )
             .toList()
         : <Map<String, dynamic>>[];
@@ -1586,7 +2074,8 @@ class _ProjectDetailScreenState
 
     final selected = <int>{};
 
-    final result = await showDialog<bool>(
+    final result =
+        await showDialog<bool>(
       context: context,
       builder: (dialogContext) {
         return StatefulBuilder(
@@ -1605,10 +2094,13 @@ class _ProjectDetailScreenState
                   itemCount: list.length,
                   itemBuilder:
                       (context, index) {
-                    final material = list[index];
+                    final material =
+                        list[index];
 
-                    final id = int.tryParse(
-                      material['id']?.toString() ??
+                    final id =
+                        int.tryParse(
+                      material['id']
+                              ?.toString() ??
                           '',
                     );
 
@@ -1618,9 +2110,11 @@ class _ProjectDetailScreenState
                             'Matériel';
 
                     final categorie =
-                        material['categorie_nom']
+                        material[
+                                    'categorie_nom']
                                 ?.toString() ??
-                            material['categorie']
+                            material[
+                                    'categorie']
                                 ?.toString() ??
                             '';
 
@@ -1630,34 +2124,47 @@ class _ProjectDetailScreenState
                             '';
 
                     final disponible =
-                        material['disponible'] != false;
+                        material['disponible'] !=
+                            false;
 
                     final conflits =
-                        material['conflits'] is List
-                            ? material['conflits'] as List
+                        material['conflits']
+                                is List
+                            ? material[
+                                    'conflits']
+                                as List
                             : const [];
 
                     final disabled =
                         id == null ||
-                        !disponible;
+                            !disponible;
 
                     final materialId = id;
 
                     return CheckboxListTile(
-                      value: id != null &&
-                          selected.contains(id),
-                      enabled: !disabled,
+                      value:
+                          id != null &&
+                              selected
+                                  .contains(
+                            id,
+                          ),
+                      enabled:
+                          !disabled,
                       title: Text(nom),
                       subtitle: Column(
                         crossAxisAlignment:
-                            CrossAxisAlignment.start,
+                            CrossAxisAlignment
+                                .start,
                         children: [
-                          if (categorie.isNotEmpty)
+                          if (categorie
+                              .isNotEmpty)
                             Text(categorie),
-                          if (statut.isNotEmpty)
+                          if (statut
+                              .isNotEmpty)
                             Padding(
                               padding:
-                                  const EdgeInsets.only(
+                                  const EdgeInsets
+                                      .only(
                                 top: 4,
                               ),
                               child:
@@ -1665,10 +2172,12 @@ class _ProjectDetailScreenState
                                 statut,
                               ),
                             ),
-                          if (conflits.isNotEmpty)
+                          if (conflits
+                              .isNotEmpty)
                             Padding(
                               padding:
-                                  const EdgeInsets.only(
+                                  const EdgeInsets
+                                      .only(
                                 top: 6,
                               ),
                               child: Text(
@@ -1687,27 +2196,32 @@ class _ProjectDetailScreenState
                             ),
                         ],
                       ),
-                      onChanged: disabled
-                          ? null
-                          : (checked) {
-                              if (materialId ==
-                                  null) {
-                                return;
-                              }
+                      onChanged:
+                          disabled
+                              ? null
+                              : (checked) {
+                                  if (materialId ==
+                                      null) {
+                                    return;
+                                  }
 
-                              setDialogState(() {
-                                if (checked ==
-                                    true) {
-                                  selected.add(
-                                    materialId,
+                                  setDialogState(
+                                    () {
+                                      if (checked ==
+                                          true) {
+                                        selected
+                                            .add(
+                                          materialId,
+                                        );
+                                      } else {
+                                        selected
+                                            .remove(
+                                          materialId,
+                                        );
+                                      }
+                                    },
                                   );
-                                } else {
-                                  selected.remove(
-                                    materialId,
-                                  );
-                                }
-                              });
-                            },
+                                },
                     );
                   },
                 ),
@@ -1745,15 +2259,13 @@ class _ProjectDetailScreenState
       },
     );
 
-    if (!mounted) {
+    if (!mounted ||
+        result != true) {
       return;
     }
 
-    if (result != true) {
-      return;
-    }
-
-    final resultPost = await guard(
+    final resultPost =
+        await guard(
       context,
       () => Api.post(
         '/projets/${widget.id}/ajouter-materiel/',
@@ -1786,7 +2298,8 @@ class _ProjectDetailScreenState
   String _formatConflicts(
     List conflicts,
   ) {
-    final messages = <String>[];
+    final messages =
+        <String>[];
 
     for (final conflict in conflicts) {
       if (conflict is! Map) {
@@ -1794,10 +2307,12 @@ class _ProjectDetailScreenState
       }
 
       final type =
-          conflict['type']?.toString() ?? '';
+          conflict['type']?.toString() ??
+              '';
 
       final projet =
-          conflict['projet']?.toString() ?? '';
+          conflict['projet']?.toString() ??
+              '';
 
       final debut =
           conflict['date_debut']?.toString();
@@ -1842,21 +2357,32 @@ class _ProjectDetailScreenState
       return;
     }
 
-    final nom = TextEditingController(
-      text: project['nom']?.toString() ?? '',
+    final nom =
+        TextEditingController(
+      text:
+          project['nom']?.toString() ??
+              '',
     );
 
-    final lieu = TextEditingController(
-      text: project['lieu']?.toString() ?? '',
+    final lieu =
+        TextEditingController(
+      text:
+          project['lieu']?.toString() ??
+              '',
     );
 
     DateTime? start =
-        _parseDateOnly(project['date_debut']);
+        _parseDateOnly(
+      project['date_debut'],
+    );
 
     DateTime? end =
-        _parseDateOnly(project['date_fin']);
+        _parseDateOnly(
+      project['date_fin'],
+    );
 
-    final result = await showDialog<bool>(
+    final result =
+        await showDialog<bool>(
       context: context,
       builder: (dialogContext) =>
           StatefulBuilder(
@@ -1871,18 +2397,22 @@ class _ProjectDetailScreenState
             content:
                 SingleChildScrollView(
               child: Column(
-                mainAxisSize: MainAxisSize.min,
+                mainAxisSize:
+                    MainAxisSize.min,
                 children: [
                   TextField(
                     controller: nom,
                     decoration:
                         const InputDecoration(
-                      labelText: 'Nom du projet',
+                      labelText:
+                          'Nom du projet',
                       border:
                           OutlineInputBorder(),
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(
+                    height: 12,
+                  ),
                   TextField(
                     controller: lieu,
                     decoration:
@@ -1892,20 +2422,27 @@ class _ProjectDetailScreenState
                           OutlineInputBorder(),
                     ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(
+                    height: 16,
+                  ),
                   ListTile(
                     contentPadding:
                         EdgeInsets.zero,
-                    leading: const Icon(
-                      Icons.calendar_today_outlined,
+                    leading:
+                        const Icon(
+                      Icons
+                          .calendar_today_outlined,
                     ),
-                    title: const Text(
+                    title:
+                        const Text(
                       'Date de début',
                     ),
                     subtitle: Text(
                       start == null
                           ? '-'
-                          : _displayDate(start),
+                          : _displayDate(
+                              start,
+                            ),
                     ),
                     onTap: () async {
                       final picked =
@@ -1915,7 +2452,8 @@ class _ProjectDetailScreenState
                         firstDate:
                             DateTime(2020),
                         lastDate:
-                            DateTime.now().add(
+                            DateTime.now()
+                                .add(
                           const Duration(
                             days: 730,
                           ),
@@ -1925,7 +2463,8 @@ class _ProjectDetailScreenState
                                 DateTime.now(),
                       );
 
-                      if (picked == null) {
+                      if (picked ==
+                          null) {
                         return;
                       }
 
@@ -1949,7 +2488,8 @@ class _ProjectDetailScreenState
                                 .isBefore(
                               pickedStart,
                             )) {
-                          end = pickedStart;
+                          end =
+                              pickedStart;
                         }
                       });
                     },
@@ -1957,16 +2497,21 @@ class _ProjectDetailScreenState
                   ListTile(
                     contentPadding:
                         EdgeInsets.zero,
-                    leading: const Icon(
-                      Icons.event_outlined,
+                    leading:
+                        const Icon(
+                      Icons
+                          .event_outlined,
                     ),
-                    title: const Text(
+                    title:
+                        const Text(
                       'Date de fin',
                     ),
                     subtitle: Text(
                       end == null
                           ? '-'
-                          : _displayDate(end),
+                          : _displayDate(
+                              end,
+                            ),
                     ),
                     onTap: () async {
                       final picked =
@@ -1977,7 +2522,8 @@ class _ProjectDetailScreenState
                             start ??
                                 DateTime(2020),
                         lastDate:
-                            DateTime.now().add(
+                            DateTime.now()
+                                .add(
                           const Duration(
                             days: 730,
                           ),
@@ -1988,12 +2534,14 @@ class _ProjectDetailScreenState
                                 DateTime.now(),
                       );
 
-                      if (picked == null) {
+                      if (picked ==
+                          null) {
                         return;
                       }
 
                       setDialogState(() {
-                        end = DateTime(
+                        end =
+                            DateTime(
                           picked.year,
                           picked.month,
                           picked.day,
@@ -2012,7 +2560,8 @@ class _ProjectDetailScreenState
                     false,
                   );
                 },
-                child: const Text(
+                child:
+                    const Text(
                   'Annuler',
                 ),
               ),
@@ -2023,7 +2572,8 @@ class _ProjectDetailScreenState
                     true,
                   );
                 },
-                child: const Text(
+                child:
+                    const Text(
                   'Enregistrer',
                 ),
               ),
@@ -2042,11 +2592,8 @@ class _ProjectDetailScreenState
     nom.dispose();
     lieu.dispose();
 
-    if (!mounted) {
-      return;
-    }
-
-    if (result != true) {
+    if (!mounted ||
+        result != true) {
       return;
     }
 
@@ -2072,7 +2619,9 @@ class _ProjectDetailScreenState
       end!.day,
     );
 
-    if (endOnly.isBefore(startOnly)) {
+    if (endOnly.isBefore(
+      startOnly,
+    )) {
       toast(
         context,
         'La date de fin ne peut pas être avant la date de début.',
@@ -2080,7 +2629,8 @@ class _ProjectDetailScreenState
       return;
     }
 
-    final updated = await guard(
+    final updated =
+        await guard(
       context,
       () => Api.patch(
         '/projets/${widget.id}/',
@@ -2128,7 +2678,8 @@ class _ProjectDetailScreenState
       return;
     }
 
-    final ok = await showDialog<bool>(
+    final ok =
+        await showDialog<bool>(
       context: context,
       builder: (dialogContext) =>
           AlertDialog(
@@ -2151,8 +2702,10 @@ class _ProjectDetailScreenState
             ),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Colors.red,
+            style:
+                FilledButton.styleFrom(
+              backgroundColor:
+                  Colors.red,
             ),
             onPressed: () {
               Navigator.pop(
@@ -2168,15 +2721,13 @@ class _ProjectDetailScreenState
       ),
     );
 
-    if (!mounted) {
+    if (!mounted ||
+        ok != true) {
       return;
     }
 
-    if (ok != true) {
-      return;
-    }
-
-    final result = await guard(
+    final result =
+        await guard(
       context,
       () => Api.delete(
         '/projets/${widget.id}/',
@@ -2202,24 +2753,23 @@ class _ProjectDetailScreenState
   Future<void> _pdf(
     String nom,
   ) async {
-    final bytes = await guard(
+    final bytes =
+        await guard(
       context,
       () => Api.getBytes(
         '/projets/${widget.id}/kit-list/',
       ),
     );
 
-    if (!mounted) {
-      return;
-    }
-
-    if (bytes == null) {
+    if (!mounted ||
+        bytes == null) {
       return;
     }
 
     await Printing.sharePdf(
       bytes: bytes,
-      filename: 'kit-list-$nom.pdf',
+      filename:
+          'kit-list-$nom.pdf',
     );
   }
 
@@ -2229,7 +2779,8 @@ class _ProjectDetailScreenState
 
   Widget _reservationTile(
     BuildContext context,
-    Map<String, dynamic> reservation,
+    Map<String, dynamic>
+        reservation,
   ) {
     final material =
         _materialFromReservation(
@@ -2249,10 +2800,14 @@ class _ProjectDetailScreenState
     );
 
     final status =
-        reservation['statut']?.toString() ?? '';
+        _reservationStatus(
+      reservation['statut'],
+    );
 
     final reservationId =
-        _reservationId(reservation);
+        _reservationId(
+      reservation,
+    );
 
     final color =
         _reservationStatusColor(
@@ -2261,7 +2816,9 @@ class _ProjectDetailScreenState
     );
 
     final accessories =
-        _directAccessories(material);
+        _directAccessories(
+      material,
+    );
 
     final isCancelled =
         status == 'annulee';
@@ -2275,10 +2832,12 @@ class _ProjectDetailScreenState
         !isFinished;
 
     return Container(
-      margin: const EdgeInsets.only(
+      margin:
+          const EdgeInsets.only(
         bottom: 10,
       ),
-      decoration: BoxDecoration(
+      decoration:
+          BoxDecoration(
         border: Border.all(
           color: Theme.of(context)
               .dividerColor,
@@ -2287,12 +2846,14 @@ class _ProjectDetailScreenState
             BorderRadius.circular(16),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding:
+            const EdgeInsets.all(14),
         child: Column(
           children: [
             Row(
               crossAxisAlignment:
-                  CrossAxisAlignment.start,
+                  CrossAxisAlignment
+                      .start,
               children: [
                 Container(
                   width: 46,
@@ -2309,33 +2870,43 @@ class _ProjectDetailScreenState
                     ),
                   ),
                   child: Icon(
-                    Icons.videocam_outlined,
+                    Icons
+                        .videocam_outlined,
                     color: color,
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(
+                  width: 12,
+                ),
                 Expanded(
                   child: Column(
                     crossAxisAlignment:
-                        CrossAxisAlignment.start,
+                        CrossAxisAlignment
+                            .start,
                     children: [
                       Text(
                         name,
                         maxLines: 2,
                         overflow:
-                            TextOverflow.ellipsis,
+                            TextOverflow
+                                .ellipsis,
                         style:
                             const TextStyle(
                           fontWeight:
-                              FontWeight.w800,
+                              FontWeight
+                                  .w800,
                           fontSize: 15,
                         ),
                       ),
-                      if (qr.isNotEmpty) ...[
-                        const SizedBox(height: 4),
+                      if (qr
+                          .isNotEmpty) ...[
+                        const SizedBox(
+                          height: 4,
+                        ),
                         Text(
                           'QR : $qr',
-                          style: TextStyle(
+                          style:
+                              TextStyle(
                             fontSize: 11,
                             color: Theme.of(
                               context,
@@ -2345,7 +2916,9 @@ class _ProjectDetailScreenState
                           ),
                         ),
                       ],
-                      const SizedBox(height: 6),
+                      const SizedBox(
+                        height: 6,
+                      ),
                       _ReservationChip(
                         label:
                             _reservationStatusLabel(
@@ -2356,12 +2929,17 @@ class _ProjectDetailScreenState
                     ],
                   ),
                 ),
-                if (reservationId != null &&
+                if (reservationId !=
+                        null &&
                     !isCancelled &&
-                    status == 'reservee')
-                  PopupMenuButton<String>(
-                    onSelected: (value) {
-                      if (value == 'cancel') {
+                    status ==
+                        'reservee')
+                  PopupMenuButton<
+                      String>(
+                    onSelected:
+                        (value) {
+                      if (value ==
+                          'cancel') {
                         _cancelReservation(
                           reservationId,
                         );
@@ -2371,15 +2949,20 @@ class _ProjectDetailScreenState
                         (context) =>
                             const [
                       PopupMenuItem(
-                        value: 'cancel',
+                        value:
+                            'cancel',
                         child: Row(
                           children: [
                             Icon(
                               Icons
                                   .cancel_outlined,
                             ),
-                            SizedBox(width: 10),
-                            Text('Annuler'),
+                            SizedBox(
+                              width: 10,
+                            ),
+                            Text(
+                              'Annuler',
+                            ),
                           ],
                         ),
                       ),
@@ -2387,19 +2970,30 @@ class _ProjectDetailScreenState
                   ),
               ],
             ),
-            const SizedBox(height: 12),
-            const Divider(height: 1),
-            const SizedBox(height: 12),
+            const SizedBox(
+              height: 12,
+            ),
+            const Divider(
+              height: 1,
+            ),
+            const SizedBox(
+              height: 12,
+            ),
             Row(
               children: [
                 Icon(
-                  Icons.calendar_month_outlined,
+                  Icons
+                      .calendar_month_outlined,
                   size: 18,
-                  color: Theme.of(context)
+                  color: Theme.of(
+                    context,
+                  )
                       .colorScheme
                       .onSurfaceVariant,
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(
+                  width: 8,
+                ),
                 Expanded(
                   child: Text(
                     '${_displayDate(reservation['date_sortie_prevue'])}'
@@ -2409,15 +3003,22 @@ class _ProjectDetailScreenState
                 ),
               ],
             ),
-            if (accessories.isNotEmpty) ...[
-              const SizedBox(height: 12),
+            if (accessories
+                .isNotEmpty) ...[
+              const SizedBox(
+                height: 12,
+              ),
               _EquipmentList(
-                accessories: accessories,
+                accessories:
+                    accessories,
               ),
             ],
             if (canControl &&
-                reservationId != null) ...[
-              const SizedBox(height: 14),
+                reservationId !=
+                    null) ...[
+              const SizedBox(
+                height: 14,
+              ),
               _controlButton(
                 context,
                 reservation,
@@ -2432,15 +3033,22 @@ class _ProjectDetailScreenState
 
   Widget _controlButton(
     BuildContext context,
-    Map<String, dynamic> reservation,
+    Map<String, dynamic>
+        reservation,
     String status,
   ) {
-    if (status == 'reservee') {
+    final normalizedStatus =
+        _reservationStatus(status);
+
+    if (normalizedStatus ==
+        'reservee') {
       return SizedBox(
         width: double.infinity,
         child: FilledButton.icon(
           onPressed: () =>
-              _controlSortie(reservation),
+              _controlSortie(
+            reservation,
+          ),
           icon: const Icon(
             Icons.qr_code_scanner,
           ),
@@ -2451,12 +3059,15 @@ class _ProjectDetailScreenState
       );
     }
 
-    if (status == 'sortie') {
+    if (normalizedStatus ==
+        'sortie') {
       return SizedBox(
         width: double.infinity,
         child: FilledButton.icon(
           onPressed: () =>
-              _controlRetour(reservation),
+              _controlRetour(
+            reservation,
+          ),
           icon: const Icon(
             Icons.qr_code_scanner,
           ),
@@ -2489,20 +3100,28 @@ class _ProjectDetailScreenState
           size: 22,
           color: color,
         ),
-        const SizedBox(height: 6),
+        const SizedBox(
+          height: 6,
+        ),
         Text(
           '$value/$total',
-          style: const TextStyle(
+          style:
+              const TextStyle(
             fontSize: 17,
-            fontWeight: FontWeight.w800,
+            fontWeight:
+                FontWeight.w800,
           ),
         ),
-        const SizedBox(height: 2),
+        const SizedBox(
+          height: 2,
+        ),
         Text(
           label,
           style: TextStyle(
             fontSize: 11,
-            color: Theme.of(context)
+            color: Theme.of(
+              context,
+            )
                 .colorScheme
                 .onSurfaceVariant,
           ),
@@ -2516,7 +3135,9 @@ class _ProjectDetailScreenState
   // ============================================================
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(
+    BuildContext context,
+  ) {
     return Scaffold(
       appBar: AppBar(
         title: const Text(
@@ -2527,7 +3148,8 @@ class _ProjectDetailScreenState
             tooltip: 'Actualiser',
             onPressed: _reload,
             icon: const Icon(
-              Icons.refresh_rounded,
+              Icons
+                  .refresh_rounded,
             ),
           ),
         ],
@@ -2545,7 +3167,9 @@ class _ProjectDetailScreenState
           }
 
           final project =
-              Map<String, dynamic>.from(data);
+              Map<String, dynamic>.from(
+            data,
+          );
 
           final nom =
               project['nom']
@@ -2553,7 +3177,8 @@ class _ProjectDetailScreenState
                           .trim()
                           .isNotEmpty ==
                       true
-                  ? project['nom'].toString()
+                  ? project['nom']
+                      .toString()
                   : 'Projet';
 
           final lieu =
@@ -2568,24 +3193,32 @@ class _ProjectDetailScreenState
           );
 
           final reservations =
-              project['reservations'] is List
-                  ? project['reservations'] as List
+              project['reservations']
+                      is List
+                  ? project[
+                          'reservations']
+                      as List
                   : const [];
 
           final activeReservations =
               reservations
-                  .where((raw) {
-                    if (raw is! Map) {
-                      return false;
-                    }
+                  .where(
+                    (raw) {
+                      if (raw is! Map) {
+                        return false;
+                      }
 
-                    return raw['statut']?.toString() !=
-                        'annulee';
-                  })
+                      return _reservationStatus(
+                            raw['statut'],
+                          ) !=
+                          'annulee';
+                    },
+                  )
                   .whereType<Map>()
                   .map(
                     (raw) =>
-                        Map<String, dynamic>.from(
+                        Map<String,
+                            dynamic>.from(
                       raw,
                     ),
                   )
@@ -2598,9 +3231,11 @@ class _ProjectDetailScreenState
               activeReservations
                   .where(
                     (reservation) =>
-                        reservation[
-                            'date_sortie_reelle'] !=
-                        null,
+                        _reservationStatus(
+                          reservation[
+                              'statut'],
+                        ) ==
+                        'sortie',
                   )
                   .length;
 
@@ -2608,9 +3243,11 @@ class _ProjectDetailScreenState
               activeReservations
                   .where(
                     (reservation) =>
-                        reservation[
-                            'date_retour_reelle'] !=
-                        null,
+                        _reservationStatus(
+                          reservation[
+                              'statut'],
+                        ) ==
+                        'retournee',
                   )
                   .length;
 
@@ -2631,60 +3268,70 @@ class _ProjectDetailScreenState
               110,
             ),
             children: [
-              // ==================================================
-              // HEADER
-              // ==================================================
-
               Card(
                 clipBehavior:
                     Clip.antiAlias,
                 child: Container(
-                  width: double.infinity,
+                  width:
+                      double.infinity,
                   padding:
-                      const EdgeInsets.all(18),
+                      const EdgeInsets.all(
+                    18,
+                  ),
                   decoration:
                       BoxDecoration(
                     border: Border(
                       left: BorderSide(
-                        color: statusColor,
+                        color:
+                            statusColor,
                         width: 5,
                       ),
                     ),
                   ),
                   child: Column(
                     crossAxisAlignment:
-                        CrossAxisAlignment.start,
+                        CrossAxisAlignment
+                            .start,
                     children: [
                       Row(
                         crossAxisAlignment:
-                            CrossAxisAlignment.start,
+                            CrossAxisAlignment
+                                .start,
                         children: [
                           Expanded(
                             child: Text(
                               nom,
-                              style: Theme.of(
+                              style:
+                                  Theme.of(
                                 context,
                               )
-                                  .textTheme
-                                  .headlineSmall
-                                  ?.copyWith(
+                                      .textTheme
+                                      .headlineSmall
+                                      ?.copyWith(
                                 fontWeight:
-                                    FontWeight.w800,
+                                    FontWeight
+                                        .w800,
                               ),
                             ),
                           ),
-                          const SizedBox(width: 10),
+                          const SizedBox(
+                            width: 10,
+                          ),
                           _ProjectStatusChip(
-                            status: statut,
+                            status:
+                                statut,
                             label:
                                 _projectStatusLabel(
                               statut,
                             ),
-                            color: statusColor,
+                            color:
+                                statusColor,
                           ),
                         ],
                       ),
-                      const SizedBox(height: 18),
+                      const SizedBox(
+                        height: 18,
+                      ),
                       Row(
                         children: [
                           Icon(
@@ -2697,7 +3344,9 @@ class _ProjectDetailScreenState
                                 .colorScheme
                                 .onSurfaceVariant,
                           ),
-                          const SizedBox(width: 8),
+                          const SizedBox(
+                            width: 8,
+                          ),
                           Expanded(
                             child: Text(
                               '${_displayDate(project['date_debut'])}'
@@ -2706,14 +3355,18 @@ class _ProjectDetailScreenState
                               style:
                                   const TextStyle(
                                 fontWeight:
-                                    FontWeight.w600,
+                                    FontWeight
+                                        .w600,
                               ),
                             ),
                           ),
                         ],
                       ),
-                      if (lieu.isNotEmpty) ...[
-                        const SizedBox(height: 10),
+                      if (lieu
+                          .isNotEmpty) ...[
+                        const SizedBox(
+                          height: 10,
+                        ),
                         Row(
                           children: [
                             Icon(
@@ -2726,9 +3379,14 @@ class _ProjectDetailScreenState
                                   .colorScheme
                                   .onSurfaceVariant,
                             ),
-                            const SizedBox(width: 8),
+                            const SizedBox(
+                              width: 8,
+                            ),
                             Expanded(
-                              child: Text(lieu),
+                              child:
+                                  Text(
+                                lieu,
+                              ),
                             ),
                           ],
                         ),
@@ -2738,38 +3396,44 @@ class _ProjectDetailScreenState
                 ),
               ),
 
-              const SizedBox(height: 12),
-
-              // ==================================================
-              // PROGRESSION
-              // ==================================================
+              const SizedBox(
+                height: 12,
+              ),
 
               Card(
                 child: Padding(
                   padding:
-                      const EdgeInsets.all(16),
+                      const EdgeInsets.all(
+                    16,
+                  ),
                   child: Column(
                     crossAxisAlignment:
-                        CrossAxisAlignment.start,
+                        CrossAxisAlignment
+                            .start,
                     children: [
                       Text(
                         'Contrôle du matériel',
-                        style: Theme.of(
+                        style:
+                            Theme.of(
                           context,
                         )
-                            .textTheme
-                            .titleMedium
-                            ?.copyWith(
-                          fontWeight:
-                              FontWeight.w800,
-                        ),
+                                .textTheme
+                                .titleMedium
+                                ?.copyWith(
+                              fontWeight:
+                                  FontWeight
+                                      .w800,
+                            ),
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(
+                        height: 6,
+                      ),
                       Text(
                         total == 0
                             ? 'Aucun matériel actif.'
-                            : 'Le projet ne peut passer en cours que lorsque tout le matériel est sorti.',
-                        style: TextStyle(
+                            : 'Suivi des sorties et des retours du matériel.',
+                        style:
+                            TextStyle(
                           fontSize: 12,
                           color: Theme.of(
                             context,
@@ -2778,7 +3442,9 @@ class _ProjectDetailScreenState
                               .onSurfaceVariant,
                         ),
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(
+                        height: 16,
+                      ),
                       Row(
                         children: [
                           Expanded(
@@ -2787,9 +3453,12 @@ class _ProjectDetailScreenState
                               context,
                               icon: Icons
                                   .inventory_2_outlined,
-                              label: 'Matériel',
-                              value: total,
-                              total: total,
+                              label:
+                                  'Matériel',
+                              value:
+                                  total,
+                              total:
+                                  total,
                               color: Theme.of(
                                 context,
                               )
@@ -2803,10 +3472,15 @@ class _ProjectDetailScreenState
                               context,
                               icon: Icons
                                   .logout_outlined,
-                              label: 'Sorti',
-                              value: sorties,
-                              total: total,
-                              color: Colors.orange,
+                              label:
+                                  'Sorti',
+                              value:
+                                  sorties,
+                              total:
+                                  total,
+                              color:
+                                  Colors
+                                      .orange,
                             ),
                           ),
                           Expanded(
@@ -2815,10 +3489,15 @@ class _ProjectDetailScreenState
                               context,
                               icon: Icons
                                   .assignment_return_outlined,
-                              label: 'Retourné',
-                              value: retours,
-                              total: total,
-                              color: Colors.green,
+                              label:
+                                  'Retourné',
+                              value:
+                                  retours,
+                              total:
+                                  total,
+                              color:
+                                  Colors
+                                      .green,
                             ),
                           ),
                         ],
@@ -2828,45 +3507,53 @@ class _ProjectDetailScreenState
                 ),
               ),
 
-              const SizedBox(height: 12),
-
-              // ==================================================
-              // KIT LIST
-              // ==================================================
+              const SizedBox(
+                height: 12,
+              ),
 
               Card(
                 child: Padding(
                   padding:
-                      const EdgeInsets.all(16),
+                      const EdgeInsets.all(
+                    16,
+                  ),
                   child: Column(
                     crossAxisAlignment:
-                        CrossAxisAlignment.start,
+                        CrossAxisAlignment
+                            .start,
                     children: [
                       Row(
                         children: [
                           Expanded(
-                            child: Column(
+                            child:
+                                Column(
                               crossAxisAlignment:
-                                  CrossAxisAlignment.start,
+                                  CrossAxisAlignment
+                                      .start,
                               children: [
                                 Text(
                                   'Kit list',
-                                  style: Theme.of(
+                                  style:
+                                      Theme.of(
                                     context,
                                   )
-                                      .textTheme
-                                      .titleLarge
-                                      ?.copyWith(
+                                          .textTheme
+                                          .titleLarge
+                                          ?.copyWith(
                                     fontWeight:
-                                        FontWeight.w800,
+                                        FontWeight
+                                            .w800,
                                   ),
                                 ),
-                                const SizedBox(height: 4),
+                                const SizedBox(
+                                  height: 4,
+                                ),
                                 Text(
                                   '$total matériel',
                                   style:
                                       TextStyle(
-                                    fontSize: 13,
+                                    fontSize:
+                                        13,
                                     color: Theme.of(
                                       context,
                                     )
@@ -2893,7 +3580,9 @@ class _ProjectDetailScreenState
                             tooltip:
                                 'Exporter en PDF',
                             onPressed:
-                                () => _pdf(nom),
+                                () => _pdf(
+                              nom,
+                            ),
                             icon:
                                 const Icon(
                               Icons
@@ -2902,8 +3591,11 @@ class _ProjectDetailScreenState
                           ),
                         ],
                       ),
-                      const SizedBox(height: 12),
-                      if (reservations.isEmpty)
+                      const SizedBox(
+                        height: 12,
+                      ),
+                      if (reservations
+                          .isEmpty)
                         Container(
                           width:
                               double.infinity,
@@ -2912,7 +3604,8 @@ class _ProjectDetailScreenState
                                   .symmetric(
                             vertical: 32,
                           ),
-                          child: Column(
+                          child:
+                              Column(
                             children: [
                               Icon(
                                 Icons
@@ -2929,7 +3622,8 @@ class _ProjectDetailScreenState
                               ),
                               Text(
                                 'Aucun matériel dans ce projet.',
-                                style: TextStyle(
+                                style:
+                                    TextStyle(
                                   color: Theme.of(
                                     context,
                                   )
@@ -2942,9 +3636,12 @@ class _ProjectDetailScreenState
                         )
                       else
                         ...reservations
-                            .whereType<Map>()
+                            .whereType<
+                                Map>()
                             .map(
-                              (raw) =>
+                              (
+                                raw,
+                              ) =>
                                   _reservationTile(
                                 context,
                                 Map<String,
@@ -2958,11 +3655,9 @@ class _ProjectDetailScreenState
                 ),
               ),
 
-              const SizedBox(height: 12),
-
-              // ==================================================
-              // ACTIONS
-              // ==================================================
+              const SizedBox(
+                height: 12,
+              ),
 
               Card(
                 child: Column(
@@ -2971,7 +3666,8 @@ class _ProjectDetailScreenState
                       ListTile(
                         leading:
                             const Icon(
-                          Icons.edit_outlined,
+                          Icons
+                              .edit_outlined,
                         ),
                         title:
                             const Text(
@@ -2987,35 +3683,47 @@ class _ProjectDetailScreenState
                               .chevron_right_rounded,
                         ),
                         onTap: () =>
-                            _edit(project),
+                            _edit(
+                          project,
+                        ),
                       ),
                     if (Api.canWrite &&
                         Api.isAdmin)
-                      const Divider(height: 1),
+                      const Divider(
+                        height: 1,
+                      ),
                     if (Api.isAdmin)
                       ListTile(
-                        leading: Icon(
-                          Icons.delete_outline,
+                        leading:
+                            Icon(
+                          Icons
+                              .delete_outline,
                           color: Theme.of(
                             context,
                           )
                               .colorScheme
                               .error,
                         ),
-                        title: Text(
+                        title:
+                            Text(
                           'Supprimer le projet',
-                          style: TextStyle(
-                            color: Theme.of(
+                          style:
+                              TextStyle(
+                            color:
+                                Theme.of(
                               context,
                             )
-                                .colorScheme
-                                .error,
+                                    .colorScheme
+                                    .error,
                             fontWeight:
-                                FontWeight.w600,
+                                FontWeight
+                                    .w600,
                           ),
                         ),
                         onTap: () =>
-                            _delete(nom),
+                            _delete(
+                          nom,
+                        ),
                       ),
                   ],
                 ),
@@ -3045,16 +3753,21 @@ class _ProjectStatusChip
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(
+    BuildContext context,
+  ) {
     return Container(
       padding:
           const EdgeInsets.symmetric(
         horizontal: 9,
         vertical: 5,
       ),
-      decoration: BoxDecoration(
+      decoration:
+          BoxDecoration(
         color:
-            color.withValues(alpha: .12),
+            color.withValues(
+          alpha: .12,
+        ),
         borderRadius:
             BorderRadius.circular(8),
       ),
@@ -3063,7 +3776,8 @@ class _ProjectStatusChip
         style: TextStyle(
           color: color,
           fontSize: 11,
-          fontWeight: FontWeight.w800,
+          fontWeight:
+              FontWeight.w800,
         ),
       ),
     );
@@ -3085,16 +3799,21 @@ class _ReservationChip
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(
+    BuildContext context,
+  ) {
     return Container(
       padding:
           const EdgeInsets.symmetric(
         horizontal: 8,
         vertical: 4,
       ),
-      decoration: BoxDecoration(
+      decoration:
+          BoxDecoration(
         color:
-            color.withValues(alpha: .12),
+            color.withValues(
+          alpha: .12,
+        ),
         borderRadius:
             BorderRadius.circular(8),
       ),
@@ -3103,7 +3822,8 @@ class _ReservationChip
         style: TextStyle(
           color: color,
           fontSize: 11,
-          fontWeight: FontWeight.w800,
+          fontWeight:
+              FontWeight.w800,
         ),
       ),
     );
@@ -3124,16 +3844,21 @@ class _EquipmentList
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(
+    BuildContext context,
+  ) {
     return Container(
       width: double.infinity,
       padding:
           const EdgeInsets.all(12),
-      decoration: BoxDecoration(
+      decoration:
+          BoxDecoration(
         color: Theme.of(context)
             .colorScheme
             .surfaceContainerHighest
-            .withValues(alpha: .45),
+            .withValues(
+          alpha: .45,
+        ),
         borderRadius:
             BorderRadius.circular(12),
       ),
@@ -3147,11 +3872,15 @@ class _EquipmentList
                 Icons
                     .account_tree_outlined,
                 size: 18,
-                color: Theme.of(context)
+                color: Theme.of(
+                  context,
+                )
                     .colorScheme
                     .primary,
               ),
-              const SizedBox(width: 8),
+              const SizedBox(
+                width: 8,
+              ),
               Text(
                 'Équipements du kit (${accessories.length})',
                 style:
@@ -3163,15 +3892,19 @@ class _EquipmentList
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(
+            height: 8,
+          ),
           ...accessories.map(
             (item) {
               final name =
-                  item['nom']?.toString() ??
+                  item['nom']
+                          ?.toString() ??
                       'Équipement';
 
               final qr =
-                  item['qr_code']?.toString() ??
+                  item['qr_code']
+                          ?.toString() ??
                       '';
 
               return Padding(
@@ -3186,18 +3919,22 @@ class _EquipmentList
                           .subdirectory_arrow_right,
                       size: 16,
                     ),
-                    const SizedBox(width: 6),
+                    const SizedBox(
+                      width: 6,
+                    ),
                     Expanded(
                       child: Text(
                         name,
                         maxLines: 1,
                         overflow:
-                            TextOverflow.ellipsis,
+                            TextOverflow
+                                .ellipsis,
                         style:
                             const TextStyle(
                           fontSize: 12,
                           fontWeight:
-                              FontWeight.w600,
+                              FontWeight
+                                  .w600,
                         ),
                       ),
                     ),

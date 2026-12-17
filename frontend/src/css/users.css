@@ -1338,7 +1338,7 @@
 
   max-height:
     min(
-      860px,
+      700px,
       calc(100vh - 32px)
     );
 
@@ -1833,7 +1833,7 @@
 
 .users-permissions-save {
   min-width: 118px;
-
+  margin-bottom: 10px;
   height: 37px;
 
   display: inline-flex;

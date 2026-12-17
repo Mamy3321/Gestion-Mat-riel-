@@ -18,15 +18,20 @@ class ProjectsScreen extends StatefulWidget {
 
 class _ProjectsScreenState extends State<ProjectsScreen>
     with SingleTickerProviderStateMixin {
-  late Future<dynamic> _future = _fetch();
+  late Future<dynamic> _future;
   late TabController _tabController;
 
   final TextEditingController _searchController =
       TextEditingController();
 
+  bool _isReloading = false;
+  bool _isCreating = false;
+
   @override
   void initState() {
     super.initState();
+
+    _future = _fetch();
 
     _tabController = TabController(
       length: 3,
@@ -79,8 +84,9 @@ class _ProjectsScreenState extends State<ProjectsScreen>
       return null;
     }
 
-    final datePart =
-        text.length >= 10 ? text.substring(0, 10) : text;
+    final datePart = text.length >= 10
+        ? text.substring(0, 10)
+        : text;
 
     final parsed = DateTime.tryParse(datePart);
 
@@ -108,7 +114,10 @@ class _ProjectsScreenState extends State<ProjectsScreen>
     return '$day/$month/${date.year}';
   }
 
-  String _displayPeriod(dynamic debut, dynamic fin) {
+  String _displayPeriod(
+    dynamic debut,
+    dynamic fin,
+  ) {
     return '${_displayDate(debut)} → ${_displayDate(fin)}';
   }
 
@@ -203,15 +212,58 @@ class _ProjectsScreenState extends State<ProjectsScreen>
   }
 
   Future<void> _reload() async {
+    if (!mounted || _isReloading) {
+      return;
+    }
+
+    _isReloading = true;
+
+    try {
+      /*
+       * On attend la fin du frame courant avant de remplacer
+       * le Future utilisé par Loader.
+       *
+       * Cela évite de modifier l'arbre pendant qu'un TabBarView,
+       * un Dialog ou une route est encore en train de se reconstruire.
+       */
+      await Future<void>.delayed(
+        const Duration(milliseconds: 80),
+      );
+
+      if (!mounted) {
+        return;
+      }
+
+      final future = _fetch();
+
+      setState(() {
+        _future = future;
+      });
+
+      await future.catchError((_) {});
+    } finally {
+      _isReloading = false;
+    }
+  }
+
+  Future<void> _reloadAfterNavigation() async {
     if (!mounted) {
       return;
     }
 
-    setState(() {
-      _future = _fetch();
-    });
+    /*
+     * Laisse Flutter terminer complètement la transition
+     * de la route avant de reconstruire Loader + TabBarView.
+     */
+    await Future<void>.delayed(
+      const Duration(milliseconds: 120),
+    );
 
-    await _future.catchError((_) {});
+    if (!mounted) {
+      return;
+    }
+
+    await _reload();
   }
 
   List<Map<String, dynamic>> _projectsFromData(
@@ -270,10 +322,12 @@ class _ProjectsScreenState extends State<ProjectsScreen>
       }
 
       final nom =
-          project['nom']?.toString().trim().toLowerCase() ?? '';
+          project['nom']?.toString().trim().toLowerCase() ??
+              '';
 
       final lieu =
-          project['lieu']?.toString().trim().toLowerCase() ?? '';
+          project['lieu']?.toString().trim().toLowerCase() ??
+              '';
 
       return nom.contains(search) ||
           lieu.contains(search);
@@ -281,170 +335,199 @@ class _ProjectsScreenState extends State<ProjectsScreen>
   }
 
   Future<void> _create() async {
-    final now = DateTime.now();
-
-    final range = await showDateRangePicker(
-      context: context,
-      firstDate: DateTime(
-        now.year - 1,
-        now.month,
-        now.day,
-      ),
-      lastDate: DateTime(
-        now.year + 2,
-        now.month,
-        now.day,
-      ),
-      helpText: 'Période du tournage',
-      cancelText: 'Annuler',
-      confirmText: 'Valider',
-    );
-
-    if (range == null || !mounted) {
+    if (_isCreating || !mounted) {
       return;
     }
 
-    final nom = TextEditingController();
-    final lieu = TextEditingController();
+    _isCreating = true;
 
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('Nouveau projet'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: nom,
-                  autofocus: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Nom du projet',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: lieu,
-                  decoration: const InputDecoration(
-                    labelText: 'Lieu',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.pop(
-                  dialogContext,
-                  false,
-                );
-              },
-              child: const Text('Annuler'),
-            ),
-            FilledButton(
-              onPressed: () {
-                Navigator.pop(
-                  dialogContext,
-                  true,
-                );
-              },
-              child: const Text('Créer'),
-            ),
-          ],
-        );
-      },
-    );
+    try {
+      final now = DateTime.now();
 
-    final projectName = nom.text.trim();
-    final projectLieu = lieu.text.trim();
-
-    nom.dispose();
-    lieu.dispose();
-
-    if (ok != true ||
-        projectName.isEmpty ||
-        !mounted) {
-      return;
-    }
-
-    final debut = DateTime(
-      range.start.year,
-      range.start.month,
-      range.start.day,
-    );
-
-    final fin = DateTime(
-      range.end.year,
-      range.end.month,
-      range.end.day,
-    );
-
-    if (fin.isBefore(debut)) {
-      toast(
-        context,
-        'La date de fin ne peut pas être avant la date de début.',
-      );
-      return;
-    }
-
-    final result = await guard(
-      context,
-      () => Api.post(
-        '/projets/',
-        {
-          'nom': projectName,
-          'lieu': projectLieu,
-          'date_debut': _dateOnly(debut),
-          'date_fin': _dateOnly(fin),
-        },
-      ),
-    );
-
-    if (result == null || !mounted) {
-      return;
-    }
-
-    if (result is! Map) {
-      toast(
-        context,
-        'Réponse invalide du serveur.',
-      );
-      return;
-    }
-
-    final id = result['id'];
-
-    if (id == null) {
-      toast(
-        context,
-        'Projet créé mais identifiant introuvable.',
-      );
-
-      await _reload();
-      return;
-    }
-
-    await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => ProjectDetailScreen(
-          id: int.tryParse(
-                id.toString(),
-              ) ??
-              0,
+      final range = await showDateRangePicker(
+        context: context,
+        firstDate: DateTime(
+          now.year - 1,
+          now.month,
+          now.day,
         ),
-      ),
-    );
+        lastDate: DateTime(
+          now.year + 2,
+          now.month,
+          now.day,
+        ),
+        helpText: 'Période du tournage',
+        cancelText: 'Annuler',
+        confirmText: 'Valider',
+      );
 
-    if (!mounted) {
-      return;
+      if (range == null || !mounted) {
+        return;
+      }
+
+      final nom = TextEditingController();
+      final lieu = TextEditingController();
+
+      final ok = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) {
+          return AlertDialog(
+            title: const Text('Nouveau projet'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: nom,
+                    autofocus: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Nom du projet',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: lieu,
+                    decoration: const InputDecoration(
+                      labelText: 'Lieu',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () {
+                  Navigator.of(dialogContext).pop(false);
+                },
+                child: const Text('Annuler'),
+              ),
+              FilledButton(
+                onPressed: () {
+                  Navigator.of(dialogContext).pop(true);
+                },
+                child: const Text('Créer'),
+              ),
+            ],
+          );
+        },
+      );
+
+      final projectName = nom.text.trim();
+      final projectLieu = lieu.text.trim();
+
+      /*
+       * On attend un petit moment avant de disposer les controllers,
+       * afin de laisser la fermeture du dialog se terminer proprement.
+       */
+      await Future<void>.delayed(
+        const Duration(milliseconds: 50),
+      );
+
+      nom.dispose();
+      lieu.dispose();
+
+      if (ok != true ||
+          projectName.isEmpty ||
+          !mounted) {
+        return;
+      }
+
+      final debut = DateTime(
+        range.start.year,
+        range.start.month,
+        range.start.day,
+      );
+
+      final fin = DateTime(
+        range.end.year,
+        range.end.month,
+        range.end.day,
+      );
+
+      if (fin.isBefore(debut)) {
+        toast(
+          context,
+          'La date de fin ne peut pas être avant la date de début.',
+        );
+        return;
+      }
+
+      final result = await guard(
+        context,
+        () => Api.post(
+          '/projets/',
+          {
+            'nom': projectName,
+            'lieu': projectLieu,
+            'date_debut': _dateOnly(debut),
+            'date_fin': _dateOnly(fin),
+          },
+        ),
+      );
+
+      if (result == null || !mounted) {
+        return;
+      }
+
+      if (result is! Map) {
+        toast(
+          context,
+          'Réponse invalide du serveur.',
+        );
+        return;
+      }
+
+      final id = result['id'];
+
+      if (id == null) {
+        toast(
+          context,
+          'Projet créé mais identifiant introuvable.',
+        );
+
+        await _reloadAfterNavigation();
+        return;
+      }
+
+      /*
+       * On laisse d'abord la route actuelle terminer son frame
+       * avant d'ouvrir ProjectDetailScreen.
+       */
+      await Future<void>.delayed(
+        const Duration(milliseconds: 50),
+      );
+
+      if (!mounted) {
+        return;
+      }
+
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => ProjectDetailScreen(
+            id: int.tryParse(
+                  id.toString(),
+                ) ??
+                0,
+          ),
+        ),
+      );
+
+      if (!mounted) {
+        return;
+      }
+
+      /*
+       * Très important :
+       * on ne recharge pas immédiatement pendant la transition
+       * de retour de ProjectDetailScreen.
+       */
+      await _reloadAfterNavigation();
+    } finally {
+      _isCreating = false;
     }
-
-    await _reload();
   }
 
   Widget _projectCard(
@@ -484,12 +567,11 @@ class _ProjectsScreenState extends State<ProjectsScreen>
             project['id']?.toString() ?? '',
           );
 
-          if (id == null) {
+          if (id == null || !mounted) {
             return;
           }
 
-          await Navigator.push(
-            context,
+          await Navigator.of(context).push(
             MaterialPageRoute(
               builder: (_) => ProjectDetailScreen(
                 id: id,
@@ -501,7 +583,7 @@ class _ProjectsScreenState extends State<ProjectsScreen>
             return;
           }
 
-          await _reload();
+          await _reloadAfterNavigation();
         },
         child: Padding(
           padding: const EdgeInsets.all(16),
@@ -551,7 +633,6 @@ class _ProjectsScreenState extends State<ProjectsScreen>
                         ),
                         const SizedBox(height: 5),
                         _ProjectStatusChip(
-                          status: statut,
                           label:
                               _projectStatusLabel(
                             statut,
@@ -645,6 +726,9 @@ class _ProjectsScreenState extends State<ProjectsScreen>
     String message,
   ) {
     return ListView(
+      key: const PageStorageKey<String>(
+        'projects-empty-state',
+      ),
       physics:
           const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.symmetric(
@@ -679,6 +763,7 @@ class _ProjectsScreenState extends State<ProjectsScreen>
   Widget _buildTabList(
     BuildContext context,
     List<Map<String, dynamic>> projects,
+    String storageKey,
   ) {
     if (projects.isEmpty) {
       return _emptyState(
@@ -688,6 +773,9 @@ class _ProjectsScreenState extends State<ProjectsScreen>
     }
 
     return ListView.builder(
+      key: PageStorageKey<String>(
+        storageKey,
+      ),
       physics:
           const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(
@@ -737,7 +825,8 @@ class _ProjectsScreenState extends State<ProjectsScreen>
       ),
       floatingActionButton:
           FloatingActionButton.extended(
-        onPressed: _create,
+        onPressed:
+            _isCreating ? null : _create,
         icon: const Icon(
           Icons.add_rounded,
         ),
@@ -752,9 +841,6 @@ class _ProjectsScreenState extends State<ProjectsScreen>
 
           return Column(
             children: [
-              // =================================================
-              // RECHERCHE
-              // =================================================
               Padding(
                 padding: const EdgeInsets.fromLTRB(
                   16,
@@ -765,6 +851,10 @@ class _ProjectsScreenState extends State<ProjectsScreen>
                 child: TextField(
                   controller: _searchController,
                   onChanged: (_) {
+                    if (!mounted) {
+                      return;
+                    }
+
                     setState(() {});
                   },
                   decoration: InputDecoration(
@@ -783,6 +873,10 @@ class _ProjectsScreenState extends State<ProjectsScreen>
                                   _searchController
                                       .clear();
 
+                                  if (!mounted) {
+                                    return;
+                                  }
+
                                   setState(() {});
                                 },
                                 icon: const Icon(
@@ -795,12 +889,11 @@ class _ProjectsScreenState extends State<ProjectsScreen>
                   ),
                 ),
               ),
-
-              // =================================================
-              // LISTE PAR STATUT
-              // =================================================
               Expanded(
                 child: TabBarView(
+                  key: const PageStorageKey<String>(
+                    'projects-tab-view',
+                  ),
                   controller: _tabController,
                   children: [
                     _buildTabList(
@@ -809,6 +902,7 @@ class _ProjectsScreenState extends State<ProjectsScreen>
                         projects,
                         0,
                       ),
+                      'projects-preparation',
                     ),
                     _buildTabList(
                       context,
@@ -816,6 +910,7 @@ class _ProjectsScreenState extends State<ProjectsScreen>
                         projects,
                         1,
                       ),
+                      'projects-en-cours',
                     ),
                     _buildTabList(
                       context,
@@ -823,6 +918,7 @@ class _ProjectsScreenState extends State<ProjectsScreen>
                         projects,
                         2,
                       ),
+                      'projects-historique',
                     ),
                   ],
                 ),
@@ -836,12 +932,10 @@ class _ProjectsScreenState extends State<ProjectsScreen>
 }
 
 class _ProjectStatusChip extends StatelessWidget {
-  final String status;
   final String label;
   final Color color;
 
   const _ProjectStatusChip({
-    required this.status,
     required this.label,
     required this.color,
   });

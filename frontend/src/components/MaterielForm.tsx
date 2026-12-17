@@ -94,7 +94,7 @@ const EMPTY_FORM: FormState = {
   modele: "",
   numero_serie: "",
   etat: "bon",
-  statut: "dispo",
+  statut: "disponible",
 };
 
 const EQUIPMENT_PAGE_SIZE = 1;
@@ -118,9 +118,22 @@ const ETAT_OPTIONS = [
   },
 ];
 
+/*
+ * IMPORTANT :
+ * "tournage" n'est volontairement pas présent ici.
+ *
+ * Le statut "tournage" est géré automatiquement
+ * par le système lorsqu'un matériel est utilisé
+ * dans un projet / une réservation.
+ *
+ * Les statuts modifiables manuellement sont :
+ * - disponible
+ * - maintenance
+ * - hors_service
+ */
 const STATUT_OPTIONS = [
   {
-    value: "dispo",
+    value: "disponible",
     label: "Disponible",
   },
   {
@@ -193,6 +206,30 @@ function getPhotoUrl(
   }
 
   return value;
+}
+
+/*
+ * Normalisation du statut.
+ *
+ * Permet d'éviter qu'une ancienne valeur
+ * "dispo" empêche l'enregistrement.
+ */
+function normalizeStatut(
+  statut: string | null | undefined,
+): string {
+  if (statut === "dispo") {
+    return "disponible";
+  }
+
+  if (
+    statut === "maintenance" ||
+    statut === "hors_service" ||
+    statut === "disponible"
+  ) {
+    return statut;
+  }
+
+  return "disponible";
 }
 
 function createEquipment(): EquipmentForm {
@@ -550,12 +587,13 @@ export default function MaterielForm({
         etat:
           editing.etat || "bon",
 
+        /*
+         * Normalisation du statut reçu.
+         */
         statut:
-          editing.statut ===
-          "tournage"
-            ? "dispo"
-            : editing.statut ||
-              "dispo",
+          normalizeStatut(
+            editing.statut,
+          ),
       });
 
       setKitParent("");
@@ -580,7 +618,9 @@ export default function MaterielForm({
     } else {
       setMaterielType("simple");
 
-      setForm(EMPTY_FORM);
+      setForm({
+        ...EMPTY_FORM,
+      });
 
       setKitParent("");
 
@@ -648,7 +688,10 @@ export default function MaterielForm({
   ) => {
     setForm((previous) => ({
       ...previous,
-      [field]: value,
+      [field]:
+        field === "statut"
+          ? normalizeStatut(value)
+          : value,
     }));
 
     setFieldErrors((previous) => ({
@@ -687,7 +730,7 @@ export default function MaterielForm({
     if (!editing) {
       setForm((previous) => ({
         ...previous,
-        statut: "dispo",
+        statut: "disponible",
       }));
     }
   };
@@ -1192,9 +1235,24 @@ export default function MaterielForm({
     );
 
     if (includeStatus) {
+      /*
+       * IMPORTANT :
+       * On normalise toujours la valeur
+       * avant de l'envoyer au backend.
+       *
+       * Valeurs autorisées ici :
+       * disponible
+       * maintenance
+       * hors_service
+       */
+      const normalizedStatut =
+        normalizeStatut(
+          form.statut,
+        );
+
       formData.append(
         "statut",
-        form.statut,
+        normalizedStatut,
       );
     }
 
@@ -1444,9 +1502,7 @@ export default function MaterielForm({
             `${endpoints.materials}${editing.id}/modifier-equipement/${equipment.id}/`,
             formData,
           );
-        }
-
-        else {
+        } else {
           await api.post(
             `${endpoints.materials}${editing.id}/ajouter-equipement/`,
             formData,
@@ -1480,7 +1536,11 @@ export default function MaterielForm({
 
       if (editing) {
         /*
-         * 1. Modification du parent.
+         * Modification du matériel.
+         *
+         * IMPORTANT :
+         * Le statut sélectionné est envoyé
+         * au backend avec une valeur normalisée.
          */
         const formData =
           buildFormData(true);
@@ -1519,9 +1579,7 @@ export default function MaterielForm({
         onSuccess(
           "Matériel ajouté avec succès.",
         );
-      }
-
-      else if (
+      } else if (
         materielType ===
         "equipement"
       ) {
@@ -1530,9 +1588,7 @@ export default function MaterielForm({
         onSuccess(
           "Équipement ajouté avec succès.",
         );
-      }
-
-      else if (
+      } else if (
         materielType ===
         "kit"
       ) {
@@ -1588,17 +1644,13 @@ export default function MaterielForm({
                 String(
                   value[0] ?? "",
                 );
-            }
-
-            else if (
+            } else if (
               typeof value ===
               "string"
             ) {
               nextErrors[key] =
                 value;
-            }
-
-            else if (
+            } else if (
               value &&
               typeof value ===
                 "object"
@@ -2140,9 +2192,9 @@ export default function MaterielForm({
                 Statut
 
                 <select
-                  value={
-                    form.statut
-                  }
+                  value={normalizeStatut(
+                    form.statut,
+                  )}
                   onChange={(
                     event,
                   ) =>
@@ -2181,7 +2233,6 @@ export default function MaterielForm({
 
           {/* =================================================
               EQUIPEMENTS DU KIT
-              CREATION + MODIFICATION
           ================================================= */}
 
           {(
@@ -2749,7 +2800,6 @@ export default function MaterielForm({
                     </button>
                   </div>
                 )}
-
             </section>
           ) : null}
 

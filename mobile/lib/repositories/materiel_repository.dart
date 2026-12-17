@@ -17,28 +17,29 @@ class MaterielRepository {
 
   Future<int> syncFromServer() async {
     try {
-      final response = await Api.get(
-        '/materiels/',
-        cache: false,
-      );
+      // ----------------------------------------------------------
+      // ALANA DAHOLO NY DONNEES AVY AO AMIN'NY SERVEUR
+      // ----------------------------------------------------------
 
-      final items =
-          _normalizeItems(response);
+      final items = await _fetchAllServerMaterials();
 
-      var saved = 0;
+      // ----------------------------------------------------------
+      // Raha tafaverina tsara ny serveur, dia manao
+      // synchronisation totale.
+      //
+      // PostgreSQL no source de vérité.
+      // ----------------------------------------------------------
+
+      final serverIds = <int>{};
 
       for (final item in items) {
         if (item is! Map) {
           continue;
         }
 
-        final data =
-            Map<String, dynamic>.from(
-          item,
-        );
+        final data = Map<String, dynamic>.from(item);
 
-        final serverId =
-            _parseInt(
+        final serverId = _parseInt(
           data['id'],
         );
 
@@ -46,27 +47,141 @@ class MaterielRepository {
           continue;
         }
 
-        await _saveServerMaterial(
-          data,
-          serverId,
-        );
-
-        saved++;
+        serverIds.add(serverId);
       }
 
-      // --------------------------------------------------------
+      var saved = 0;
+
+      // ----------------------------------------------------------
+      // TRANSACTION
+      // ----------------------------------------------------------
+
+      await AppDatabase.instance.transaction(
+        (txn) async {
+          // --------------------------------------------------------
+          // 1. SERVER → SQLITE
+          // --------------------------------------------------------
+
+          for (final item in items) {
+            if (item is! Map) {
+              continue;
+            }
+
+            final data =
+                Map<String, dynamic>.from(item);
+
+            final serverId = _parseInt(
+              data['id'],
+            );
+
+            if (serverId == null) {
+              continue;
+            }
+
+            await _saveServerMaterial(
+              txn,
+              data,
+              serverId,
+            );
+
+            saved++;
+          }
+
+          // --------------------------------------------------------
+          // 2. SUPPRESSION DES DONNEES ABSENTES DU SERVEUR
+          //
+          // Exemple :
+          //
+          // PostgreSQL : 1, 2, 3
+          // SQLite     : 1, 2, 3, 4, 5
+          //
+          // Après sync :
+          // SQLite     : 1, 2, 3
+          //
+          // Les ID 4 et 5 sont supprimés.
+          // --------------------------------------------------------
+
+          if (serverIds.isEmpty) {
+            // Si le serveur retourne volontairement une liste vide,
+            // toutes les données déjà synchronisées doivent disparaître.
+            //
+            // On conserve néanmoins les données locales ayant
+            // éventuellement une synchronisation en attente.
+            await txn.delete(
+              table,
+              where: '''
+                sync_status = ?
+              ''',
+              whereArgs: const [
+                'synced',
+              ],
+            );
+          } else {
+            // SQLite ne permet pas toujours un grand nombre
+            // de paramètres dans une requête IN.
+            //
+            // On traite donc les IDs par lots.
+            final ids = serverIds.toList();
+
+            const batchSize = 500;
+
+            for (
+              var start = 0;
+              start < ids.length;
+              start += batchSize
+            ) {
+              final end =
+                  (start + batchSize > ids.length)
+                      ? ids.length
+                      : start + batchSize;
+
+              final currentIds =
+                  ids.sublist(start, end);
+
+              final placeholders =
+                  List.filled(
+                    currentIds.length,
+                    '?',
+                  ).join(',');
+
+              // ----------------------------------------------------
+              // On supprime uniquement les lignes synchronisées
+              // qui n'existent plus dans PostgreSQL.
+              //
+              // Les opérations locales pending sont conservées.
+              // ----------------------------------------------------
+
+              await txn.delete(
+                table,
+                where: '''
+                  sync_status = ?
+                  AND server_id IS NOT NULL
+                  AND server_id NOT IN ($placeholders)
+                ''',
+                whereArgs: [
+                  'synced',
+                  ...currentIds,
+                ],
+              );
+            }
+          }
+        },
+      );
+
+      // ----------------------------------------------------------
       // SERVER OK
-      // --------------------------------------------------------
+      // ----------------------------------------------------------
 
       return saved;
     } catch (e) {
-      // --------------------------------------------------------
-      // OFFLINE
+      // ----------------------------------------------------------
+      // OFFLINE / ERREUR SERVEUR
       //
-      // Tsy tokony hanakana ny application ny sync.
+      // Tsy manao suppression raha tsy nahazo snapshot
+      // feno avy amin'ny serveur.
       //
       // Ny données efa ao SQLite no ampiasaina.
-      // --------------------------------------------------------
+      // ----------------------------------------------------------
 
       if (e is ApiException) {
         // Tsy manao throw intsony.
@@ -77,15 +192,151 @@ class MaterielRepository {
   }
 
   // ============================================================
+  // ALANA DAHOLO NY MATERIELS AO AMIN'NY SERVEUR
+  // ============================================================
+
+  Future<List<dynamic>> _fetchAllServerMaterials() async {
+    final allItems = <dynamic>[];
+
+    String path = '/materiels/';
+
+    while (true) {
+      final response = await Api.get(
+        path,
+        cache: false,
+      );
+
+      // ----------------------------------------------------------
+      // RESPONSE LIST DIRECT
+      // ----------------------------------------------------------
+
+      if (response is List) {
+        allItems.addAll(response);
+        break;
+      }
+
+      // ----------------------------------------------------------
+      // RESPONSE MAP
+      // ----------------------------------------------------------
+
+      if (response is Map) {
+        final results = response['results'];
+
+        if (results is List) {
+          allItems.addAll(results);
+        } else {
+          // Réponse inattendue : tsy manao suppression
+          // satria tsy azo antoka fa snapshot complet.
+          throw ApiException(
+            'Réponse invalide du serveur.',
+          );
+        }
+
+        // --------------------------------------------------------
+        // DRF PAGINATION
+        // --------------------------------------------------------
+
+        final next = response['next'];
+
+        if (next == null ||
+            next.toString().trim().isEmpty) {
+          break;
+        }
+
+        path = _extractRelativePath(
+          next.toString(),
+        );
+
+        if (path.isEmpty) {
+          break;
+        }
+
+        continue;
+      }
+
+      // ----------------------------------------------------------
+      // RESPONSE INVALIDE
+      // ----------------------------------------------------------
+
+      throw ApiException(
+        'Réponse invalide du serveur.',
+      );
+    }
+
+    return allItems;
+  }
+
+  // ============================================================
+  // CONVERT NEXT URL → PATH API
+  // ============================================================
+
+  String _extractRelativePath(
+    String url,
+  ) {
+    final value = url.trim();
+
+    if (value.isEmpty) {
+      return '';
+    }
+
+    // ----------------------------------------------------------
+    // Raha efa path relative:
+    //
+    // /api/materiels/?page=2
+    // /materiels/?page=2
+    // ----------------------------------------------------------
+
+    if (value.startsWith('/')) {
+      final apiIndex = value.indexOf('/api/');
+
+      if (apiIndex >= 0) {
+        return value.substring(
+          apiIndex + 4,
+        );
+      }
+
+      return value;
+    }
+
+    // ----------------------------------------------------------
+    // Raha URL complète:
+    //
+    // http://192.168.x.x:8001/api/materiels/?page=2
+    // ----------------------------------------------------------
+
+    try {
+      final uri = Uri.parse(value);
+
+      var path = uri.path;
+
+      if (path.startsWith('/api/')) {
+        path = path.substring(4);
+      }
+
+      if (!path.startsWith('/')) {
+        path = '/$path';
+      }
+
+      if (uri.query.isNotEmpty) {
+        path = '$path?${uri.query}';
+      }
+
+      return path;
+    } catch (_) {
+      return '';
+    }
+  }
+
+  // ============================================================
   // ENREGISTREMENT SERVEUR → SQLITE
   // ============================================================
 
   Future<void> _saveServerMaterial(
+    dynamic txn,
     Map<String, dynamic> data,
     int serverId,
   ) async {
-    final existing =
-        await AppDatabase.instance.query(
+    final existing = await txn.query(
       table,
       where: 'server_id = ?',
       whereArgs: [serverId],
@@ -177,8 +428,12 @@ class MaterielRepository {
       'deleted': 0,
     };
 
+    // ----------------------------------------------------------
+    // INSERT
+    // ----------------------------------------------------------
+
     if (existing.isEmpty) {
-      await AppDatabase.instance.insert(
+      await txn.insert(
         table,
         values,
       );
@@ -186,7 +441,11 @@ class MaterielRepository {
       return;
     }
 
-    await AppDatabase.instance.update(
+    // ----------------------------------------------------------
+    // UPDATE
+    // ----------------------------------------------------------
+
+    await txn.update(
       table,
       values,
       where: 'server_id = ?',
@@ -420,29 +679,6 @@ class MaterielRepository {
     );
 
     return result.length;
-  }
-
-  // ============================================================
-  // NORMALISATION API
-  // ============================================================
-
-  List<dynamic> _normalizeItems(
-    dynamic data,
-  ) {
-    if (data is List) {
-      return data;
-    }
-
-    if (data is Map) {
-      final results =
-          data['results'];
-
-      if (results is List) {
-        return results;
-      }
-    }
-
-    return const [];
   }
 
   // ============================================================

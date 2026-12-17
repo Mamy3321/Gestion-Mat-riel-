@@ -38,7 +38,12 @@ class _MaterialFormScreenState
   int? _kitParentId;
 
   String _etat = 'bon';
-  String _statut = 'dispo';
+
+  // ================================================================
+  // IMPORTANT :
+  // La valeur officielle est maintenant "disponible".
+  // ================================================================
+  String _statut = 'disponible';
 
   bool _loading = false;
   bool _loadingData = false;
@@ -68,6 +73,46 @@ class _MaterialFormScreenState
     _numeroSerie.dispose();
 
     super.dispose();
+  }
+
+  // ================================================================
+  // NORMALISATION STATUT
+  // ================================================================
+
+  String _normalizeStatut(dynamic value) {
+    final statut =
+        value?.toString().trim() ?? '';
+
+    // Ancienne valeur du backend / SQLite
+    if (statut == 'dispo') {
+      return 'disponible';
+    }
+
+    // Valeurs valides
+    if (statut == 'disponible' ||
+        statut == 'maintenance' ||
+        statut == 'hors_service') {
+      return statut;
+    }
+
+    // Les statuts automatiques ne doivent pas être
+    // sélectionnés manuellement dans ce formulaire.
+    if (statut == 'tournage' ||
+        statut == 'emprunte') {
+      return statut;
+    }
+
+    return 'disponible';
+  }
+
+  // ================================================================
+  // STATUT MODIFIABLE
+  // ================================================================
+
+  bool _isManualStatut(String statut) {
+    return statut == 'disponible' ||
+        statut == 'maintenance' ||
+        statut == 'hors_service';
   }
 
   // ================================================================
@@ -215,9 +260,7 @@ class _MaterialFormScreenState
               .textTheme
               .titleMedium,
         ),
-
         const SizedBox(height: 10),
-
         ClipRRect(
           borderRadius:
               BorderRadius.circular(12),
@@ -235,9 +278,7 @@ class _MaterialFormScreenState
             child: _photoPreview(),
           ),
         ),
-
         const SizedBox(height: 10),
-
         Row(
           children: [
             Expanded(
@@ -256,7 +297,6 @@ class _MaterialFormScreenState
                 ),
               ),
             ),
-
             if (hasPhoto) ...[
               const SizedBox(width: 8),
               IconButton(
@@ -426,6 +466,11 @@ class _MaterialFormScreenState
             id != widget.id;
       }).toList();
 
+      final loadedStatut =
+          _normalizeStatut(
+        m['statut'],
+      );
+
       setState(() {
         _categories = categories;
         _parents = parents;
@@ -445,8 +490,7 @@ class _MaterialFormScreenState
         _etat =
             m['etat']?.toString() ?? 'bon';
 
-        _statut =
-            m['statut']?.toString() ?? 'dispo';
+        _statut = loadedStatut;
 
         _categorie =
             _toInt(m['categorie']);
@@ -508,6 +552,20 @@ class _MaterialFormScreenState
       return;
     }
 
+    // --------------------------------------------------------------
+    // Si le matériel est en tournage ou emprunté,
+    // on ne doit pas envoyer ces statuts comme choix manuel.
+    // On conserve uniquement les statuts manuels.
+    // --------------------------------------------------------------
+
+    if (!_isManualStatut(_statut)) {
+      toast(
+        context,
+        'Le statut « $_statut » est géré automatiquement.',
+      );
+      return;
+    }
+
     setState(() {
       _loading = true;
     });
@@ -521,7 +579,14 @@ class _MaterialFormScreenState
       'numero_serie':
           _numeroSerie.text.trim(),
       'etat': _etat,
-      'statut': _statut,
+
+      // IMPORTANT :
+      // valeur envoyée au backend = disponible
+      // et non plus dispo.
+      'statut': _normalizeStatut(
+        _statut,
+      ),
+
       'kit_parent': _kitParentId,
     };
 
@@ -967,30 +1032,34 @@ class _MaterialFormScreenState
                   // ==================================================
 
                   DropdownButtonFormField<String>(
-                    initialValue: _statut,
+                    // ------------------------------------------------
+                    // Si l'ancien backend/SQLite renvoie "dispo",
+                    // on l'affiche comme "disponible".
+                    // ------------------------------------------------
+                    initialValue:
+                        _isManualStatut(
+                          _statut,
+                        )
+                            ? _statut
+                            : 'disponible',
+
                     decoration:
                         _decoration(
                       'Statut',
                       icon: Icons
                           .flag_outlined,
                     ),
+
+                    // ------------------------------------------------
+                    // IMPORTANT :
+                    // "tournage" et "emprunte" ne sont pas
+                    // modifiables manuellement.
+                    // ------------------------------------------------
                     items: const [
                       DropdownMenuItem(
-                        value: 'dispo',
+                        value: 'disponible',
                         child: Text(
                           'Disponible',
-                        ),
-                      ),
-                      DropdownMenuItem(
-                        value: 'tournage',
-                        child: Text(
-                          'En tournage',
-                        ),
-                      ),
-                      DropdownMenuItem(
-                        value: 'emprunte',
-                        child: Text(
-                          'Emprunté',
                         ),
                       ),
                       DropdownMenuItem(
@@ -1008,6 +1077,7 @@ class _MaterialFormScreenState
                         ),
                       ),
                     ],
+
                     onChanged: (value) {
                       if (value == null) {
                         return;

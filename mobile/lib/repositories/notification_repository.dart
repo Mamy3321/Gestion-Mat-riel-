@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:sqflite/sqflite.dart';
+
 import '../api.dart';
 import '../database/app_database.dart';
 
@@ -11,48 +13,213 @@ class NotificationRepository {
 
   static const String table = 'notifications';
 
+  // ============================================================
+  // SYNCHRONISATION SERVEUR → SQLITE
+  // ============================================================
+
   Future<int> syncFromServer() async {
-    final response = await Api.get(
+    final response = await _fetchAllFromServer(
       '/notifications/',
-      cache: false,
     );
 
     final items = _normalizeItems(response);
 
+    final serverIds = <int>{};
     var saved = 0;
 
-    for (final item in items) {
-      if (item is! Map) {
-        continue;
-      }
+    await AppDatabase.instance.transaction(
+      (txn) async {
+        for (final item in items) {
+          if (item is! Map) {
+            continue;
+          }
 
-      final data =
-          Map<String, dynamic>.from(item);
+          final data =
+              Map<String, dynamic>.from(item);
 
-      final serverId =
-          _parseInt(data['id']);
+          final serverId =
+              _parseInt(data['id']);
 
-      if (serverId == null) {
-        continue;
-      }
+          if (serverId == null) {
+            continue;
+          }
 
-      await _saveServerNotification(
-        data,
-        serverId,
-      );
+          serverIds.add(serverId);
 
-      saved++;
-    }
+          final existing = await txn.query(
+            table,
+            where: 'server_id = ?',
+            whereArgs: [serverId],
+            limit: 1,
+          );
+
+          if (existing.isNotEmpty) {
+            final current =
+                existing.first['sync_status']
+                    ?.toString();
+
+            if (current == 'pending' ||
+                current == 'syncing' ||
+                current == 'failed') {
+              continue;
+            }
+          }
+
+          await _saveServerNotification(
+            data,
+            serverId,
+            executor: txn,
+          );
+
+          saved++;
+        }
+
+        // --------------------------------------------------------
+        // TOTAL SYNC
+        // --------------------------------------------------------
+
+        await _deleteMissingServerRows(
+          txn,
+          serverIds,
+        );
+      },
+    );
 
     return saved;
   }
 
+  // ============================================================
+  // RECUPERATION DE TOUTES LES DONNEES SERVEUR
+  // ============================================================
+
+  Future<dynamic> _fetchAllFromServer(
+    String endpoint,
+  ) async {
+    dynamic response = await Api.get(
+      endpoint,
+      cache: false,
+    );
+
+    final allItems = <dynamic>[];
+
+    while (true) {
+      if (response is List) {
+        allItems.addAll(response);
+        break;
+      }
+
+      if (response is Map) {
+        final results = response['results'];
+
+        if (results is! List) {
+          throw const FormatException(
+            'Réponse serveur invalide.',
+          );
+        }
+
+        allItems.addAll(results);
+
+        final next = response['next'];
+
+        if (next == null ||
+            next.toString().trim().isEmpty) {
+          break;
+        }
+
+        response = await Api.get(
+          _normalizeNextUrl(next.toString()),
+          cache: false,
+        );
+
+        continue;
+      }
+
+      throw const FormatException(
+        'Réponse serveur invalide.',
+      );
+    }
+
+    return allItems;
+  }
+
+  String _normalizeNextUrl(String url) {
+    final uri = Uri.tryParse(url);
+
+    if (uri == null) {
+      return url;
+    }
+
+    var path = uri.path;
+
+    if (path.startsWith('/api/')) {
+      path = path.substring(4);
+    }
+
+    if (!path.startsWith('/')) {
+      path = '/$path';
+    }
+
+    if (uri.query.isNotEmpty) {
+      path = '$path?${uri.query}';
+    }
+
+    return path;
+  }
+
+  // ============================================================
+  // SUPPRESSION DES NOTIFICATIONS ABSENTES DU SERVEUR
+  // ============================================================
+
+  Future<void> _deleteMissingServerRows(
+    Transaction txn,
+    Set<int> serverIds,
+  ) async {
+    final ids = serverIds.toList();
+
+    if (ids.isEmpty) {
+      await txn.delete(
+        table,
+        where: '''
+          (sync_status IS NULL OR sync_status = 'synced')
+          AND deleted = ?
+        ''',
+        whereArgs: [0],
+      );
+
+      return;
+    }
+
+    final placeholders =
+        List.filled(ids.length, '?').join(', ');
+
+    await txn.delete(
+      table,
+      where: '''
+        server_id NOT IN ($placeholders)
+        AND (sync_status IS NULL OR sync_status = 'synced')
+        AND deleted = ?
+      ''',
+      whereArgs: [
+        ...ids,
+        0,
+      ],
+    );
+  }
+
+  // ============================================================
+  // SAUVEGARDE SERVEUR
+  // ============================================================
+
   Future<void> _saveServerNotification(
     Map<String, dynamic> data,
-    int serverId,
-  ) async {
+    int serverId, {
+    Transaction? executor,
+  }) async {
+    final db =
+        executor ?? await AppDatabase.instance.database;
+
     final existing =
-        await AppDatabase.instance.query(
+        await db.query(
       table,
       where: 'server_id = ?',
       whereArgs: [serverId],
@@ -63,7 +230,8 @@ class NotificationRepository {
         .toUtc()
         .toIso8601String();
 
-    final values = <String, Object?>{
+    final values =
+        <String, Object?>{
       'server_id': serverId,
       'titre':
           _stringValue(data['titre']),
@@ -79,22 +247,23 @@ class NotificationRepository {
           'synced',
       'created_at':
           _stringValue(data['created_at']) ??
-              now,
+          now,
       'updated_at':
           _stringValue(data['updated_at']) ??
-              now,
+          now,
       'deleted': 0,
     };
 
     if (existing.isEmpty) {
-      await AppDatabase.instance.insert(
+      await db.insert(
         table,
         values,
       );
+
       return;
     }
 
-    await AppDatabase.instance.update(
+    await db.update(
       table,
       values,
       where: 'server_id = ?',
@@ -102,12 +271,19 @@ class NotificationRepository {
     );
   }
 
+  // ============================================================
+  // LISTE LOCALE
+  // ============================================================
+
   Future<List<Map<String, dynamic>>> getLocal({
     bool unreadOnly = false,
     bool includeDeleted = false,
   }) async {
-    final conditions = <String>[];
-    final args = <Object?>[];
+    final conditions =
+        <String>[];
+
+    final args =
+        <Object?>[];
 
     if (!includeDeleted) {
       conditions.add('deleted = ?');
@@ -121,15 +297,22 @@ class NotificationRepository {
 
     return AppDatabase.instance.query(
       table,
-      where: conditions.isEmpty
-          ? null
-          : conditions.join(' AND '),
+      where:
+          conditions.isEmpty
+              ? null
+              : conditions.join(' AND '),
       whereArgs:
-          args.isEmpty ? null : args,
+          args.isEmpty
+              ? null
+              : args,
       orderBy:
           'created_at DESC',
     );
   }
+
+  // ============================================================
+  // COUNT NON LUES
+  // ============================================================
 
   Future<int> countUnread() async {
     final result =
@@ -145,6 +328,10 @@ class NotificationRepository {
 
     return result.length;
   }
+
+  // ============================================================
+  // FIND LOCAL PAR SERVER ID
+  // ============================================================
 
   Future<Map<String, dynamic>?> getLocalByServerId(
     int serverId,
@@ -168,6 +355,10 @@ class NotificationRepository {
     return result.first;
   }
 
+  // ============================================================
+  // COUNT LOCAL
+  // ============================================================
+
   Future<int> countLocal() async {
     final result =
         await AppDatabase.instance.query(
@@ -179,6 +370,10 @@ class NotificationRepository {
     return result.length;
   }
 
+  // ============================================================
+  // NORMALISATION
+  // ============================================================
+
   List<dynamic> _normalizeItems(
     dynamic data,
   ) {
@@ -187,7 +382,8 @@ class NotificationRepository {
     }
 
     if (data is Map) {
-      final results = data['results'];
+      final results =
+          data['results'];
 
       if (results is List) {
         return results;
@@ -197,7 +393,13 @@ class NotificationRepository {
     return const [];
   }
 
-  int? _parseInt(dynamic value) {
+  // ============================================================
+  // PARSE INT
+  // ============================================================
+
+  int? _parseInt(
+    dynamic value,
+  ) {
     if (value == null) {
       return null;
     }
@@ -215,7 +417,13 @@ class NotificationRepository {
     );
   }
 
-  int _boolToInt(dynamic value) {
+  // ============================================================
+  // BOOLEAN → INTEGER
+  // ============================================================
+
+  int _boolToInt(
+    dynamic value,
+  ) {
     if (value == true) {
       return 1;
     }
@@ -241,12 +449,19 @@ class NotificationRepository {
     return 0;
   }
 
-  String? _stringValue(dynamic value) {
+  // ============================================================
+  // STRING VALUE
+  // ============================================================
+
+  String? _stringValue(
+    dynamic value,
+  ) {
     if (value == null) {
       return null;
     }
 
-    if (value is Map || value is List) {
+    if (value is Map ||
+        value is List) {
       return null;
     }
 

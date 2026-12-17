@@ -2045,9 +2045,9 @@ export default function ProjectDetail() {
                       Matériel
                     </th>
 
-                    <th>
+                    {/* <th>
                       QR Code
-                    </th>
+                    </th> */}
 
                     <th>
                       Sortie prévue
@@ -2159,7 +2159,7 @@ export default function ProjectDetail() {
                               QR CODE
                           ================================= */}
 
-                          <td className="project-material-qr-cell">
+                          {/* <td className="project-material-qr-cell">
 
                             {materialQr ? (
                               <code>
@@ -2173,7 +2173,7 @@ export default function ProjectDetail() {
                               </span>
                             )}
 
-                          </td>
+                          </td> */}
 
                           {/* =================================
                               SORTIE PRÉVUE

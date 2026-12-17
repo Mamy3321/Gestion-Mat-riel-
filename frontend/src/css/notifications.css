@@ -214,9 +214,10 @@ html.dark .notification-action.delete:hover {
     flex-direction: column;
   }
 }
+
 /* =========================================================
    HEADER ACTIONS
-   ========================================================= */
+========================================================= */
 
 .notification-header-actions {
   display: flex;
@@ -224,10 +225,9 @@ html.dark .notification-action.delete:hover {
   gap: 9px;
 }
 
-
 /* =========================================================
    MESSAGES
-   ========================================================= */
+========================================================= */
 
 .notification-message {
   position: fixed;
@@ -287,10 +287,9 @@ html.dark .notification-action.delete:hover {
   color: #fca5a5;
 }
 
-
 /* =========================================================
    NOTIFICATION CARD
-   ========================================================= */
+========================================================= */
 
 .notification-card {
   display: flex;
@@ -302,18 +301,32 @@ html.dark .notification-action.delete:hover {
 
   margin-bottom: 10px;
 
-  border: 1px solid rgba(148, 163, 184, 0.15);
+  border: 1px solid var(--border);
 
   border-radius: 12px;
 
-  background: rgba(15, 23, 42, 0.75);
+  background: var(--surface);
 
   transition:
     background 0.15s ease,
     border-color 0.15s ease;
 }
 
+/* Mode clair : aucun fond noir au survol */
 .notification-card:hover {
+  border-color: var(--border-strong);
+
+  background: var(--surface);
+}
+
+/* Mode sombre */
+html.dark .notification-card {
+  border-color: rgba(148, 163, 184, 0.15);
+
+  background: rgba(15, 23, 42, 0.75);
+}
+
+html.dark .notification-card:hover {
   border-color: rgba(96, 165, 250, 0.22);
 
   background: rgba(30, 41, 59, 0.85);
@@ -323,10 +336,9 @@ html.dark .notification-action.delete:hover {
   opacity: 0.70;
 }
 
-
 /* =========================================================
    ICON
-   ========================================================= */
+========================================================= */
 
 .notification-icon {
   width: 38px;
@@ -345,10 +357,15 @@ html.dark .notification-action.delete:hover {
   color: #60a5fa;
 }
 
+html.dark .notification-icon {
+  background: rgba(59, 130, 246, 0.12);
+
+  color: #60a5fa;
+}
 
 /* =========================================================
    BODY
-   ========================================================= */
+========================================================= */
 
 .notification-body {
   flex: 1;
@@ -361,7 +378,7 @@ html.dark .notification-action.delete:hover {
 
   margin-bottom: 5px;
 
-  color: #f8fafc;
+  color: var(--text-primary);
 
   font-size: 13px;
   font-weight: 700;
@@ -370,7 +387,7 @@ html.dark .notification-action.delete:hover {
 .notification-body p {
   margin: 0 0 7px;
 
-  color: #cbd5e1;
+  color: var(--text-secondary);
 
   font-size: 13px;
 
@@ -378,15 +395,14 @@ html.dark .notification-action.delete:hover {
 }
 
 .notification-body small {
-  color: #64748b;
+  color: var(--text-secondary);
 
   font-size: 11px;
 }
 
-
 /* =========================================================
    ACTIONS
-   ========================================================= */
+========================================================= */
 
 .notification-actions {
   display: flex;
@@ -407,13 +423,13 @@ html.dark .notification-action.delete:hover {
 
   padding: 0;
 
-  border: 1px solid rgba(148, 163, 184, 0.18);
+  border: 1px solid var(--border);
 
   border-radius: 7px;
 
-  background: rgba(148, 163, 184, 0.07);
+  background: var(--surface-muted);
 
-  color: #94a3b8;
+  color: var(--text-secondary);
 
   cursor: pointer;
 
@@ -424,6 +440,30 @@ html.dark .notification-action.delete:hover {
 }
 
 .notification-actions button:hover:not(:disabled) {
+  background: var(--surface-highlight);
+
+  border-color: var(--border-strong);
+
+  color: var(--text-primary);
+}
+
+.notification-actions button:last-child:hover:not(:disabled) {
+  background: #fef2f2;
+
+  border-color: #fecaca;
+
+  color: #dc2626;
+}
+
+html.dark .notification-actions button {
+  border-color: rgba(148, 163, 184, 0.18);
+
+  background: rgba(148, 163, 184, 0.07);
+
+  color: #94a3b8;
+}
+
+html.dark .notification-actions button:hover:not(:disabled) {
   background: rgba(59, 130, 246, 0.12);
 
   border-color: rgba(96, 165, 250, 0.25);
@@ -431,7 +471,7 @@ html.dark .notification-action.delete:hover {
   color: #60a5fa;
 }
 
-.notification-actions button:last-child:hover:not(:disabled) {
+html.dark .notification-actions button:last-child:hover:not(:disabled) {
   background: rgba(239, 68, 68, 0.12);
 
   border-color: rgba(248, 113, 113, 0.25);
@@ -445,10 +485,9 @@ html.dark .notification-action.delete:hover {
   cursor: not-allowed;
 }
 
-
 /* =========================================================
    MODAL OVERLAY
-   ========================================================= */
+========================================================= */
 
 .notification-modal-overlay {
   position: fixed;
@@ -468,10 +507,9 @@ html.dark .notification-action.delete:hover {
   backdrop-filter: blur(4px);
 }
 
-
 /* =========================================================
    MODAL
-   ========================================================= */
+========================================================= */
 
 .notification-modal {
   position: relative;
@@ -494,10 +532,9 @@ html.dark .notification-action.delete:hover {
     0 25px 60px rgba(0, 0, 0, 0.40);
 }
 
-
 /* =========================================================
    CLOSE
-   ========================================================= */
+========================================================= */
 
 .notification-modal-close {
   position: absolute;
@@ -529,10 +566,9 @@ html.dark .notification-action.delete:hover {
   color: #f8fafc;
 }
 
-
 /* =========================================================
    MODAL HEADER
-   ========================================================= */
+========================================================= */
 
 .notification-modal-header {
   display: flex;
@@ -576,10 +612,9 @@ html.dark .notification-action.delete:hover {
   font-size: 12px;
 }
 
-
 /* =========================================================
    FORM
-   ========================================================= */
+========================================================= */
 
 .notification-form {
   display: flex;
@@ -667,10 +702,9 @@ html.dark .notification-action.delete:hover {
   cursor: not-allowed;
 }
 
-
 /* =========================================================
    MODAL ACTIONS
-   ========================================================= */
+========================================================= */
 
 .notification-modal-actions {
   display: flex;
@@ -737,10 +771,9 @@ html.dark .notification-action.delete:hover {
   cursor: not-allowed;
 }
 
-
 /* =========================================================
    SCROLLBAR
-   ========================================================= */
+========================================================= */
 
 .notification-modal::-webkit-scrollbar {
   width: 6px;
@@ -756,10 +789,9 @@ html.dark .notification-action.delete:hover {
   background: rgba(148, 163, 184, 0.25);
 }
 
-
 /* =========================================================
    RESPONSIVE
-   ========================================================= */
+========================================================= */
 
 @media (max-width: 650px) {
   .notification-header-actions {
@@ -793,6 +825,7 @@ html.dark .notification-action.delete:hover {
     padding: 22px;
   }
 }
+
 .notification-field-error {
   display: block;
   margin-top: 6px;

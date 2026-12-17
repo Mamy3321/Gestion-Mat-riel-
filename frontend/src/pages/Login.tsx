@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Navigate, useNavigate } from "react-router-dom";
 import {
@@ -8,7 +8,8 @@ import {
   EyeOff,
   LockKeyhole,
   Mail,
-  Boxes,
+  Moon,
+  Sun,
   UserPlus,
 } from "lucide-react";
 
@@ -28,6 +29,21 @@ export default function Login() {
   const [error, setError] = useState("");
   const [emailError, setEmailError] = useState("");
   const [passwordError, setPasswordError] = useState("");
+
+  /* =====================================================
+     DARK / LIGHT MODE
+     ===================================================== */
+
+  const [darkMode, setDarkMode] = useState(() => {
+    return localStorage.getItem("login-theme") === "dark";
+  });
+
+  useEffect(() => {
+    localStorage.setItem(
+      "login-theme",
+      darkMode ? "dark" : "light"
+    );
+  }, [darkMode]);
 
   if (user) {
     return <Navigate to="/dashboard" replace />;
@@ -128,7 +144,39 @@ export default function Login() {
   }
 
   return (
-    <main className="auth-login-page">
+    <main
+      className={`auth-login-page ${
+        darkMode ? "auth-login-dark" : "auth-login-light"
+      }`}
+    >
+      {/* =====================================================
+          THEME TOGGLE — HAUT À DROITE
+          ===================================================== */}
+
+      <button
+        type="button"
+        className="auth-login-theme-toggle"
+        onClick={() =>
+          setDarkMode((value) => !value)
+        }
+        aria-label={
+          darkMode
+            ? "Activer le mode clair"
+            : "Activer le mode sombre"
+        }
+        title={
+          darkMode
+            ? "Mode clair"
+            : "Mode sombre"
+        }
+      >
+        {darkMode ? (
+          <Sun size={16} strokeWidth={2} />
+        ) : (
+          <Moon size={16} strokeWidth={2} />
+        )}
+      </button>
+
       {/* =====================================================
           BACKGROUND DECORATION
           ===================================================== */}
@@ -144,7 +192,7 @@ export default function Login() {
       />
 
       {/* =====================================================
-          LEFT PANEL — IDENTIQUE AU REGISTER
+          LEFT PANEL
           ===================================================== */}
 
       <section
@@ -229,13 +277,15 @@ export default function Login() {
               ================================================= */}
 
           <div className="auth-login-brand">
-
             <div className="auth-login-brand-text">
               <span className="auth-login-brand-name">
                 Gestion de Matériel audiovisuel
               </span>
 
-              <span className="auth-login-brand-caption" style={{textAlign: "center"}}>
+              <span
+                className="auth-login-brand-caption"
+                style={{ textAlign: "center" }}
+              >
                 Gestion professionnelle du parc
               </span>
             </div>

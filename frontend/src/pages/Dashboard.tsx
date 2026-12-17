@@ -17,7 +17,7 @@ import "../css/dashboard.css";
 ========================================================= */
 
 type StatutKey =
-  | "dispo"
+  | "disponible"
   | "tournage"
   | "emprunte"
   | "maintenance"
@@ -61,8 +61,19 @@ type ProjetDashboard = {
 };
 
 type DashboardData = {
+  /*
+   * Nouveau statut officiel :
+   * "disponible"
+   *
+   * "dispo" est conservé uniquement
+   * pour compatibilité avec d'anciennes
+   * réponses du backend.
+   */
   par_statut?: Partial<
-    Record<StatutKey, number>
+    Record<
+      StatutKey | "dispo",
+      number
+    >
   >;
 
   total?: number;
@@ -105,7 +116,7 @@ const STATUTS: Array<{
   color: string;
 }> = [
   {
-    key: "dispo",
+    key: "disponible",
     label: "Disponible",
     color: "#2E9E5B",
   },
@@ -668,9 +679,18 @@ export default function Dashboard() {
       const source =
         data?.par_statut;
 
+      /*
+       * "disponible" est maintenant
+       * le statut officiel.
+       *
+       * "dispo" reste accepté en fallback
+       * pour les anciennes réponses.
+       */
       return {
-        dispo: Number(
-          source?.dispo ?? 0,
+        disponible: Number(
+          source?.disponible ??
+            source?.dispo ??
+            0,
         ),
 
         tournage: Number(

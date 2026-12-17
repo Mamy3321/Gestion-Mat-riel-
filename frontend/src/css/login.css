@@ -9,6 +9,7 @@
   box-sizing: border-box;
 }
 
+
 /* =========================================================
    PAGE
 ========================================================= */
@@ -49,7 +50,82 @@
     BlinkMacSystemFont,
     "Segoe UI",
     sans-serif;
+
+  transition:
+    background-color 0.25s ease,
+    color 0.25s ease;
 }
+
+
+/* =========================================================
+   BOUTON MODE CLAIR / SOMBRE
+========================================================= */
+
+.auth-login-theme-toggle {
+  position: fixed;
+
+  top: 18px;
+  right: 20px;
+
+  width: 34px;
+  height: 34px;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  padding: 0;
+
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 9px;
+
+  background: rgba(20, 27, 45, 0.90);
+
+  color: #cbd5e1;
+
+  cursor: pointer;
+
+  z-index: 1000;
+
+  box-shadow:
+    0 4px 12px rgba(0, 0, 0, 0.18);
+
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease,
+    border-color 0.2s ease,
+    transform 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.auth-login-theme-toggle:hover {
+  transform: translateY(-1px);
+
+  background: #1f2937;
+
+  color: #f8fafc;
+
+  border-color: rgba(148, 163, 184, 0.25);
+
+  box-shadow:
+    0 6px 16px rgba(0, 0, 0, 0.25);
+}
+
+.auth-login-theme-toggle:active {
+  transform: scale(0.94);
+}
+
+.auth-login-theme-toggle:focus-visible {
+  outline:
+    2px solid
+    rgba(99, 102, 241, 0.55);
+
+  outline-offset: 2px;
+}
+
 
 /* =========================================================
    BACKGROUND DECORATION
@@ -94,6 +170,7 @@
     );
 }
 
+
 /* =========================================================
    LEFT INFORMATION PANEL
 ========================================================= */
@@ -134,6 +211,7 @@
     1px solid
     rgba(71, 85, 105, 0.28);
 }
+
 
 /* =========================================================
    DECORATIVE CIRCLES
@@ -193,6 +271,7 @@
     rgba(99, 102, 241, 0.15);
 }
 
+
 /* =========================================================
    LEFT CONTENT
 ========================================================= */
@@ -249,6 +328,7 @@
   line-height: 1.65;
 }
 
+
 /* =========================================================
    FEATURES
 ========================================================= */
@@ -302,6 +382,7 @@
     rgba(0, 0, 0, 0.12);
 }
 
+
 /* =========================================================
    RIGHT CONTENT
 ========================================================= */
@@ -339,6 +420,7 @@
   overflow-y: auto;
 }
 
+
 /* =========================================================
    LOGIN CARD
 ========================================================= */
@@ -372,7 +454,14 @@
 
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
+
+  transition:
+    background-color 0.25s ease,
+    color 0.25s ease,
+    border-color 0.25s ease,
+    box-shadow 0.25s ease;
 }
+
 
 /* =========================================================
    BRAND
@@ -447,6 +536,7 @@
   line-height: 1.35;
 }
 
+
 /* =========================================================
    HEADER
 ========================================================= */
@@ -485,6 +575,7 @@
   line-height: 1.5;
 }
 
+
 /* =========================================================
    FORM
 ========================================================= */
@@ -509,6 +600,7 @@
   padding: 0;
 }
 
+
 /* =========================================================
    LABEL
 ========================================================= */
@@ -527,7 +619,10 @@
   font-weight: 650;
 
   line-height: 1.4;
+
+  transition: color 0.25s ease;
 }
+
 
 /* =========================================================
    INPUT WRAPPER
@@ -542,6 +637,7 @@
   margin: 0;
   padding: 0;
 }
+
 
 /* =========================================================
    INPUT ICON
@@ -569,6 +665,7 @@
   transition:
     color 0.18s ease;
 }
+
 
 /* =========================================================
    INPUT
@@ -618,7 +715,8 @@
   transition:
     border-color 0.18s ease,
     box-shadow 0.18s ease,
-    background 0.18s ease;
+    background 0.18s ease,
+    color 0.18s ease;
 }
 
 .auth-login-input::placeholder {
@@ -651,6 +749,7 @@
   color: #818cf8;
 }
 
+
 /* =========================================================
    PASSWORD INPUT
 ========================================================= */
@@ -659,6 +758,7 @@
   padding-right:
     46px !important;
 }
+
 
 /* =========================================================
    ERROR INPUT
@@ -686,6 +786,7 @@
   color: #f87171;
 }
 
+
 /* =========================================================
    FIELD ERROR
 ========================================================= */
@@ -703,6 +804,7 @@
 
   line-height: 1.35;
 }
+
 
 /* =========================================================
    PASSWORD EYE
@@ -764,6 +866,7 @@
   outline-offset:
     1px;
 }
+
 
 /* =========================================================
    SERVER ERROR
@@ -867,6 +970,7 @@
   }
 }
 
+
 /* =========================================================
    SUBMIT
 ========================================================= */
@@ -955,6 +1059,7 @@
     none;
 }
 
+
 /* =========================================================
    SPINNER
 ========================================================= */
@@ -986,6 +1091,7 @@
   }
 }
 
+
 /* =========================================================
    SECURITY
 ========================================================= */
@@ -1009,6 +1115,8 @@
   line-height: 1.4;
 
   text-align: center;
+
+  transition: color 0.25s ease;
 }
 
 .auth-login-security svg {
@@ -1017,6 +1125,7 @@
   color:
     #34d399;
 }
+
 
 /* =========================================================
    DIVIDER
@@ -1041,6 +1150,8 @@
 
   background:
     rgba(51, 65, 85, 0.72);
+
+  transition: background-color 0.25s ease;
 }
 
 .auth-login-divider strong {
@@ -1051,7 +1162,10 @@
   font-weight: 600;
 
   line-height: 1;
+
+  transition: color 0.25s ease;
 }
+
 
 /* =========================================================
    REGISTER BUTTON
@@ -1128,6 +1242,7 @@
     3px;
 }
 
+
 /* =========================================================
    FOOTER
 ========================================================= */
@@ -1153,12 +1268,15 @@
   line-height: 1.4;
 
   text-align: center;
+
+  transition: color 0.25s ease;
 }
 
 .auth-login-footer span {
   color:
     #69758a;
 }
+
 
 /* =========================================================
    AUTOFILL
@@ -1192,6 +1310,424 @@
     ease-in-out
     0s;
 }
+
+
+/* =========================================================
+   MODE CLAIR
+========================================================= */
+
+.auth-login-light {
+  background:
+    radial-gradient(
+      circle at 72% 18%,
+      rgba(79, 70, 229, 0.07),
+      transparent 30%
+    ),
+    #f5f7fb;
+
+  color: #1f2937;
+}
+
+.auth-login-light .auth-login-content {
+  background:
+    radial-gradient(
+      circle at 50% 42%,
+      rgba(79, 70, 229, 0.07),
+      transparent 38%
+    ),
+    #f5f7fb;
+}
+
+.auth-login-light .auth-login-card {
+  background:
+    linear-gradient(
+      145deg,
+      rgba(255, 255, 255, 0.98),
+      rgba(248, 250, 252, 0.98)
+    );
+
+  border-color:
+    rgba(148, 163, 184, 0.28);
+
+  box-shadow:
+    0 22px 60px
+    rgba(15, 23, 42, 0.10),
+    0 5px 20px
+    rgba(15, 23, 42, 0.06);
+}
+
+.auth-login-light .auth-login-brand-name {
+  color: #111827;
+}
+
+.auth-login-light .auth-login-brand-caption {
+  color: #64748b;
+}
+
+.auth-login-light .auth-login-label {
+  color: #334155;
+}
+
+.auth-login-light .auth-login-input {
+  background:
+    #ffffff !important;
+
+  color:
+    #1f2937 !important;
+
+  border-color:
+    #d7dee9 !important;
+}
+
+.auth-login-light .auth-login-input:hover {
+  background:
+    #f8fafc !important;
+
+  border-color:
+    #c5cfdd !important;
+}
+
+.auth-login-light .auth-login-input:focus {
+  background:
+    #ffffff !important;
+
+  border-color:
+    #6366f1 !important;
+}
+
+.auth-login-light .auth-login-input::placeholder {
+  color:
+    #94a3b8 !important;
+}
+
+.auth-login-light .auth-login-input-icon {
+  color:
+    #64748b;
+}
+
+.auth-login-light .auth-login-eye {
+  color:
+    #64748b !important;
+}
+
+.auth-login-light .auth-login-eye:hover {
+  background:
+    rgba(100, 116, 139, 0.08) !important;
+
+  color:
+    #334155 !important;
+}
+
+.auth-login-light .auth-login-security {
+  color:
+    #64748b;
+}
+
+.auth-login-light .auth-login-divider span {
+  background:
+    #dbe2ea;
+}
+
+.auth-login-light .auth-login-divider strong {
+  color:
+    #94a3b8;
+}
+
+.auth-login-light .auth-login-register {
+  background:
+    #ffffff !important;
+
+  color:
+    #475569 !important;
+
+  border-color:
+    #d7dee9 !important;
+}
+
+.auth-login-light .auth-login-register:hover {
+  background:
+    #f8fafc !important;
+
+  color:
+    #1e293b !important;
+
+  border-color:
+    #c5cfdd !important;
+}
+
+.auth-login-light .auth-login-footer {
+  color:
+    #94a3b8;
+}
+
+.auth-login-light .auth-login-footer span {
+  color:
+    #a8b3c2;
+}
+
+.auth-login-light .auth-login-theme-toggle {
+  background:
+    rgba(255, 255, 255, 0.94);
+
+  border-color:
+    rgba(148, 163, 184, 0.30);
+
+  color:
+    #475569;
+
+  box-shadow:
+    0 4px 12px
+    rgba(15, 23, 42, 0.10);
+}
+
+.auth-login-light .auth-login-theme-toggle:hover {
+  background:
+    #ffffff;
+
+  color:
+    #1e293b;
+
+  border-color:
+    rgba(100, 116, 139, 0.35);
+}
+
+
+/* =========================================================
+   MODE SOMBRE
+========================================================= */
+
+.auth-login-dark {
+  background:
+    radial-gradient(
+      circle at 72% 18%,
+      rgba(79, 70, 229, 0.08),
+      transparent 30%
+    ),
+    #070b14;
+
+  color: #e8ebf4;
+}
+
+.auth-login-dark .auth-login-content {
+  background:
+    radial-gradient(
+      circle at 50% 42%,
+      rgba(79, 70, 229, 0.09),
+      transparent 38%
+    ),
+    radial-gradient(
+      circle at 80% 80%,
+      rgba(37, 99, 235, 0.05),
+      transparent 32%
+    ),
+    #070b14;
+}
+
+.auth-login-dark .auth-login-card {
+  background:
+    linear-gradient(
+      145deg,
+      rgba(20, 27, 45, 0.98),
+      rgba(12, 18, 31, 0.98)
+    );
+
+  border-color:
+    rgba(71, 85, 105, 0.42);
+
+  box-shadow:
+    0 28px 70px
+    rgba(0, 0, 0, 0.38),
+    0 8px 25px
+    rgba(0, 0, 0, 0.20);
+}
+
+.auth-login-dark .auth-login-brand-name {
+  color:
+    #f1f5f9;
+}
+
+.auth-login-dark .auth-login-brand-caption {
+  color:
+    #68758b;
+}
+
+.auth-login-dark .auth-login-label {
+  color:
+    #cbd5e1;
+}
+
+.auth-login-dark .auth-login-input {
+  background:
+    #0d1422 !important;
+
+  color:
+    #e5e7eb !important;
+
+  border-color:
+    #293449 !important;
+}
+
+.auth-login-dark .auth-login-input:hover {
+  background:
+    #101827 !important;
+
+  border-color:
+    #3a465c !important;
+}
+
+.auth-login-dark .auth-login-input:focus {
+  background:
+    #0f1728 !important;
+
+  border-color:
+    #6366f1 !important;
+}
+
+.auth-login-dark .auth-login-input::placeholder {
+  color:
+    #667085 !important;
+}
+
+.auth-login-dark .auth-login-input-icon {
+  color:
+    #667085;
+}
+
+.auth-login-dark .auth-login-eye {
+  color:
+    #667085 !important;
+}
+
+.auth-login-dark .auth-login-eye:hover {
+  background:
+    rgba(148, 163, 184, 0.09) !important;
+
+  color:
+    #cbd5e1 !important;
+}
+
+.auth-login-dark .auth-login-security {
+  color:
+    #68758b;
+}
+
+.auth-login-dark .auth-login-divider span {
+  background:
+    rgba(51, 65, 85, 0.72);
+}
+
+.auth-login-dark .auth-login-divider strong {
+  color:
+    #475569;
+}
+
+.auth-login-dark .auth-login-register {
+  background:
+    #0d1422 !important;
+
+  color:
+    #cbd5e1 !important;
+
+  border-color:
+    #293449 !important;
+}
+
+.auth-login-dark .auth-login-register:hover {
+  background:
+    #101827 !important;
+
+  color:
+    #f8fafc !important;
+
+  border-color:
+    #3a465c !important;
+}
+
+.auth-login-dark .auth-login-footer {
+  color:
+    #505c70;
+}
+
+.auth-login-dark .auth-login-footer span {
+  color:
+    #69758a;
+}
+
+.auth-login-dark .auth-login-theme-toggle {
+  background:
+    rgba(20, 27, 45, 0.90);
+
+  border-color:
+    rgba(255, 255, 255, 0.12);
+
+  color:
+    #facc15;
+}
+
+.auth-login-dark .auth-login-theme-toggle:hover {
+  background:
+    #1f2937;
+
+  color:
+    #fde68a;
+}
+
+
+/* =========================================================
+   AUTOFILL — MODE CLAIR
+========================================================= */
+
+.auth-login-light .auth-login-input:-webkit-autofill,
+.auth-login-light .auth-login-input:-webkit-autofill:hover,
+.auth-login-light .auth-login-input:-webkit-autofill:focus,
+.auth-login-light .auth-login-input:-webkit-autofill:active {
+  -webkit-text-fill-color:
+    #1f2937 !important;
+
+  -webkit-box-shadow:
+    0 0 0 1000px
+    #ffffff inset !important;
+
+  box-shadow:
+    0 0 0 1000px
+    #ffffff inset !important;
+
+  border:
+    1px solid
+    #d7dee9 !important;
+
+  caret-color:
+    #1f2937;
+}
+
+
+/* =========================================================
+   AUTOFILL — MODE SOMBRE
+========================================================= */
+
+.auth-login-dark .auth-login-input:-webkit-autofill,
+.auth-login-dark .auth-login-input:-webkit-autofill:hover,
+.auth-login-dark .auth-login-input:-webkit-autofill:focus,
+.auth-login-dark .auth-login-input:-webkit-autofill:active {
+  -webkit-text-fill-color:
+    #e5e7eb !important;
+
+  -webkit-box-shadow:
+    0 0 0 1000px
+    #0d1422 inset !important;
+
+  box-shadow:
+    0 0 0 1000px
+    #0d1422 inset !important;
+
+  border:
+    1px solid
+    #293449 !important;
+
+  caret-color:
+    #e5e7eb;
+}
+
 
 /* =========================================================
    TABLET
@@ -1230,6 +1766,7 @@
   }
 }
 
+
 /* =========================================================
    MOBILE
 ========================================================= */
@@ -1248,6 +1785,20 @@
 
     overflow-y:
       auto;
+  }
+
+  /* -------------------------------------------------------
+     THEME BUTTON
+  ------------------------------------------------------- */
+
+  .auth-login-theme-toggle {
+    top: 14px;
+    right: 14px;
+
+    width: 32px;
+    height: 32px;
+
+    border-radius: 8px;
   }
 
   /* -------------------------------------------------------
@@ -1381,11 +1932,20 @@
   }
 }
 
+
 /* =========================================================
    SMALL MOBILE
 ========================================================= */
 
 @media (max-width: 520px) {
+  .auth-login-theme-toggle {
+    top: 11px;
+    right: 11px;
+
+    width: 31px;
+    height: 31px;
+  }
+
   .auth-login-info {
     padding:
       32px 20px 34px;
@@ -1486,11 +2046,20 @@
   }
 }
 
+
 /* =========================================================
    VERY SMALL
 ========================================================= */
 
 @media (max-width: 360px) {
+  .auth-login-theme-toggle {
+    top: 9px;
+    right: 9px;
+
+    width: 30px;
+    height: 30px;
+  }
+
   .auth-login-info {
     padding:
       28px 16px;
@@ -1540,6 +2109,7 @@
   }
 }
 
+
 /* =========================================================
    REDUCED MOTION
 ========================================================= */
@@ -1548,7 +2118,8 @@
   .auth-login-input,
   .auth-login-eye,
   .auth-login-submit,
-  .auth-login-register {
+  .auth-login-register,
+  .auth-login-theme-toggle {
     transition:
       none;
   }
@@ -1563,6 +2134,7 @@
       none;
   }
 }
+
 
 /* =========================================================
    PAGE SAFETY — REMOVE DEFAULT WHITE SPACE

@@ -1,18 +1,43 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+
 import 'api.dart';
 
-const statutLabels = {
-  'dispo': 'Disponible',
+// ============================================================================
+// STATUTS MATÉRIEL
+// ============================================================================
+
+const Map<String, String> statutLabels = {
+  'disponible': 'Disponible',
   'tournage': 'En tournage',
   'maintenance': 'En maintenance',
   'hors_service': 'Hors service',
   'emprunte': 'Emprunté',
 };
 
+// ============================================================================
+// NORMALISATION STATUT
+// ============================================================================
+
+String normalizeStatut(dynamic value) {
+  final statut =
+      value?.toString().trim() ?? '';
+
+  // Ancienne valeur utilisée avant le changement
+  if (statut == 'dispo') {
+    return 'disponible';
+  }
+
+  return statut;
+}
+
+// ============================================================================
+// COULEUR STATUT MATÉRIEL
+// ============================================================================
+
 Color statutColor(String s) {
-  switch (s) {
-    case 'dispo':
+  switch (normalizeStatut(s)) {
+    case 'disponible':
       return Colors.green;
 
     case 'tournage':
@@ -32,18 +57,51 @@ Color statutColor(String s) {
   }
 }
 
-String fmt(String? iso, {bool time = true}) {
-  if (iso == null) return '-';
+// ============================================================================
+// LABEL STATUT MATÉRIEL
+// ============================================================================
+
+String statutLabel(String? statut) {
+  final normalized =
+      normalizeStatut(statut);
+
+  return statutLabels[normalized] ??
+      normalized;
+}
+
+// ============================================================================
+// FORMAT DATE
+// ============================================================================
+
+String fmt(
+  String? iso, {
+  bool time = true,
+}) {
+  if (iso == null) {
+    return '-';
+  }
 
   return DateFormat(
-    time ? 'dd/MM/yyyy HH:mm' : 'dd/MM/yyyy',
+    time
+        ? 'dd/MM/yyyy HH:mm'
+        : 'dd/MM/yyyy',
   ).format(
-    DateTime.parse(iso).toLocal(),
+    DateTime.parse(
+      iso,
+    ).toLocal(),
   );
 }
 
+// ============================================================================
+// DATE UTC ISO
+// ============================================================================
+
 String isoUtc(DateTime d) =>
     d.toUtc().toIso8601String();
+
+// ============================================================================
+// TOAST
+// ============================================================================
 
 void toast(
   BuildContext c,
@@ -52,9 +110,14 @@ void toast(
     ScaffoldMessenger.of(c).showSnackBar(
       SnackBar(
         content: Text(m),
-        duration: const Duration(seconds: 4),
+        duration:
+            const Duration(seconds: 4),
       ),
     );
+
+// ============================================================================
+// GUARD
+// ============================================================================
 
 Future<T?> guard<T>(
   BuildContext c,
@@ -64,16 +127,26 @@ Future<T?> guard<T>(
     return await f();
   } on ApiException catch (e) {
     if (c.mounted) {
-      toast(c, e.message);
+      toast(
+        c,
+        e.message,
+      );
     }
   } catch (_) {
     if (c.mounted) {
-      toast(c, 'Réseau indisponible.');
+      toast(
+        c,
+        'Réseau indisponible.',
+      );
     }
   }
 
   return null;
 }
+
+// ============================================================================
+// STATUT CHIP
+// ============================================================================
 
 class StatutChip extends StatelessWidget {
   final String statut;
@@ -86,34 +159,51 @@ class StatutChip extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    final c = statutColor(statut);
+  Widget build(
+    BuildContext context,
+  ) {
+    final normalized =
+        normalizeStatut(statut);
+
+    final c =
+        statutColor(normalized);
 
     return Container(
-      padding: const EdgeInsets.symmetric(
+      padding:
+          const EdgeInsets.symmetric(
         horizontal: 8,
         vertical: 2,
       ),
       decoration: BoxDecoration(
-        color: c.withValues(alpha: .15),
-        borderRadius: BorderRadius.circular(12),
+        color: c.withValues(
+          alpha: .15,
+        ),
+        borderRadius:
+            BorderRadius.circular(12),
       ),
       child: Text(
         label ??
-            statutLabels[statut] ??
-            statut,
+            statutLabels[
+                normalized] ??
+            normalized,
         style: TextStyle(
           color: c,
           fontSize: 12,
-          fontWeight: FontWeight.w600,
+          fontWeight:
+              FontWeight.w600,
         ),
       ),
     );
   }
 }
 
-/// Statut d'un emprunt.
-String empruntStatutLabel(String statut) {
+// ============================================================================
+// STATUT EMPRUNT
+// ============================================================================
+
+String empruntStatutLabel(
+  String statut,
+) {
   switch (statut) {
     case 'planifie':
       return 'Planifié';
@@ -135,7 +225,13 @@ String empruntStatutLabel(String statut) {
   }
 }
 
-Color empruntStatutColor(String statut) {
+// ============================================================================
+// COULEUR STATUT EMPRUNT
+// ============================================================================
+
+Color empruntStatutColor(
+  String statut,
+) {
   switch (statut) {
     case 'planifie':
       return Colors.blue;
@@ -157,7 +253,12 @@ Color empruntStatutColor(String statut) {
   }
 }
 
-class EmpruntStatutChip extends StatelessWidget {
+// ============================================================================
+// CHIP STATUT EMPRUNT
+// ============================================================================
+
+class EmpruntStatutChip
+    extends StatelessWidget {
   final String statut;
 
   const EmpruntStatutChip(
@@ -166,34 +267,50 @@ class EmpruntStatutChip extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    final c = empruntStatutColor(statut);
+  Widget build(
+    BuildContext context,
+  ) {
+    final c =
+        empruntStatutColor(statut);
 
     return Container(
-      padding: const EdgeInsets.symmetric(
+      padding:
+          const EdgeInsets.symmetric(
         horizontal: 9,
         vertical: 4,
       ),
       decoration: BoxDecoration(
-        color: c.withValues(alpha: .15),
-        borderRadius: BorderRadius.circular(12),
+        color: c.withValues(
+          alpha: .15,
+        ),
+        borderRadius:
+            BorderRadius.circular(12),
       ),
       child: Text(
-        empruntStatutLabel(statut),
+        empruntStatutLabel(
+          statut,
+        ),
         style: TextStyle(
           color: c,
           fontSize: 12,
-          fontWeight: FontWeight.w600,
+          fontWeight:
+              FontWeight.w600,
         ),
       ),
     );
   }
 }
 
+// ============================================================================
+// LOADER
+// ============================================================================
+
 class Loader extends StatelessWidget {
   final Future<dynamic> future;
-  final Widget Function(dynamic data) builder;
-  final Future<void> Function() onRefresh;
+  final Widget Function(dynamic data)
+      builder;
+  final Future<void> Function()
+      onRefresh;
 
   const Loader({
     super.key,
@@ -203,14 +320,20 @@ class Loader extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) =>
+  Widget build(
+    BuildContext context,
+  ) =>
       FutureBuilder(
         future: future,
-        builder: (c, s) {
+        builder: (
+          c,
+          s,
+        ) {
           if (s.connectionState !=
               ConnectionState.done) {
             return const Center(
-              child: CircularProgressIndicator(),
+              child:
+                  CircularProgressIndicator(),
             );
           }
 
@@ -218,7 +341,9 @@ class Loader extends StatelessWidget {
             return Center(
               child: Padding(
                 padding:
-                    const EdgeInsets.all(24),
+                    const EdgeInsets.all(
+                  24,
+                ),
                 child: Column(
                   mainAxisSize:
                       MainAxisSize.min,
@@ -228,11 +353,16 @@ class Loader extends StatelessWidget {
                       textAlign:
                           TextAlign.center,
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(
+                      height: 12,
+                    ),
                     FilledButton(
-                      onPressed: onRefresh,
+                      onPressed:
+                          onRefresh,
                       child:
-                          const Text('Réessayer'),
+                          const Text(
+                        'Réessayer',
+                      ),
                     ),
                   ],
                 ),
@@ -242,7 +372,9 @@ class Loader extends StatelessWidget {
 
           return RefreshIndicator(
             onRefresh: onRefresh,
-            child: builder(s.data),
+            child: builder(
+              s.data,
+            ),
           );
         },
       );

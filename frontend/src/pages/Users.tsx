@@ -1078,11 +1078,11 @@ export default function Users() {
 
             {/* ICÔNE */}
 
-            <div className="users-confirmation-icon users-permissions-icon">
+            {/* <div className="users-confirmation-icon users-permissions-icon">
               <ShieldCheck
                 size={24}
               />
-            </div>
+            </div> */}
 
             {/* TITRE */}
 
@@ -1200,6 +1200,7 @@ export default function Users() {
             <div className="users-confirmation-actions">
               <button
                 type="button"
+                style={{marginBottom: "10px"}}
                 className="users-confirmation-cancel"
                 onClick={
                   closePermissions

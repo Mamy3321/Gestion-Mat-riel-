@@ -35,11 +35,35 @@ class _InventoryScreenState extends State<InventoryScreen> {
     _f = _fetch();
   }
 
-  void _setInitialStatut() {
-    final initial = widget.initialStatut;
+  // ================================================================
+  // NORMALISATION STATUT
+  // ================================================================
 
-    if (initial == null ||
-        initial.trim().isEmpty ||
+  String _normalizeStatut(
+    dynamic value,
+  ) {
+    final statut =
+        value?.toString().trim() ?? '';
+
+    // Ancienne valeur SQLite / ancien backend
+    if (statut == 'dispo') {
+      return 'disponible';
+    }
+
+    return statut;
+  }
+
+  // ================================================================
+  // STATUT INITIAL
+  // ================================================================
+
+  void _setInitialStatut() {
+    final initial =
+        _normalizeStatut(
+      widget.initialStatut,
+    );
+
+    if (initial.isEmpty ||
         initial == 'emprunte') {
       _statut = null;
       return;
@@ -47,6 +71,10 @@ class _InventoryScreenState extends State<InventoryScreen> {
 
     _statut = initial;
   }
+
+  // ================================================================
+  // FETCH
+  // ================================================================
 
   Future<dynamic> _fetch() async {
     if (Api.isOffline) {
@@ -65,19 +93,22 @@ class _InventoryScreenState extends State<InventoryScreen> {
       );
     }
 
-    final statut = _statut;
+    final statut =
+        _normalizeStatut(_statut);
 
-    if (statut != null &&
-        statut.trim().isNotEmpty &&
+    if (statut.isNotEmpty &&
         statut != 'emprunte') {
       qs.add(
         'statut=${Uri.encodeQueryComponent(statut)}',
       );
     }
 
-    final path = '/materiels/?${qs.join('&')}';
+    final path =
+        '/materiels/?${qs.join('&')}';
 
-    debugPrint('INVENTAIRE API => $path');
+    debugPrint(
+      'INVENTAIRE API => $path',
+    );
 
     try {
       final result = await Api.get(
@@ -91,7 +122,6 @@ class _InventoryScreenState extends State<InventoryScreen> {
 
       return result;
     } catch (e, stack) {
-
       debugPrint(
         'INVENTAIRE API ERROR => $e',
       );
@@ -109,6 +139,10 @@ class _InventoryScreenState extends State<InventoryScreen> {
       return _fetchLocal();
     }
   }
+
+  // ================================================================
+  // FETCH LOCAL SQLITE
+  // ================================================================
 
   Future<List<Map<String, dynamic>>> _fetchLocal() async {
     debugPrint(
@@ -129,9 +163,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
         'INVENTAIRE SQLITE COUNT: ${local.length}',
       );
 
-      final filtered = _filterLocalItems(
-        local,
-      );
+      final filtered =
+          _filterLocalItems(local);
 
       debugPrint(
         'INVENTAIRE SQLITE FILTERED: ${filtered.length}',
@@ -160,22 +193,25 @@ class _InventoryScreenState extends State<InventoryScreen> {
   List<Map<String, dynamic>> _filterLocalItems(
     List<Map<String, dynamic>> source,
   ) {
-    final search = _q.trim().toLowerCase();
+    final search =
+        _q.trim().toLowerCase();
 
-    final statut = _statut?.trim();
+    final statut =
+        _normalizeStatut(_statut);
 
-    final result = <Map<String, dynamic>>[];
+    final result =
+        <Map<String, dynamic>>[];
 
     for (final item in source) {
-      final material = Map<String, dynamic>.from(
-        item,
-      );
+      final material =
+          Map<String, dynamic>.from(item);
 
       // ------------------------------------------------------------
       // ROOT UNIQUEMENT
       // ------------------------------------------------------------
 
-      final parent = material['kit_parent'];
+      final parent =
+          material['kit_parent'];
 
       if (parent != null &&
           parent.toString().trim().isNotEmpty &&
@@ -188,11 +224,18 @@ class _InventoryScreenState extends State<InventoryScreen> {
       // STATUT
       // ------------------------------------------------------------
 
-      if (statut != null &&
-          statut.isNotEmpty &&
+      if (statut.isNotEmpty &&
           statut != 'emprunte') {
+        final rawItemStatut =
+            material['statut']
+                    ?.toString()
+                    .trim() ??
+                '';
+
         final itemStatut =
-            material['statut']?.toString().trim() ?? '';
+            _normalizeStatut(
+          rawItemStatut,
+        );
 
         if (itemStatut != statut) {
           continue;
@@ -226,9 +269,21 @@ class _InventoryScreenState extends State<InventoryScreen> {
         }
       }
 
-      result.add(
+      // ------------------------------------------------------------
+      // NORMALISATION POUR L'AFFICHAGE
+      // ------------------------------------------------------------
+
+      final normalized =
+          Map<String, dynamic>.from(
         material,
       );
+
+      normalized['statut'] =
+          _normalizeStatut(
+        material['statut'],
+      );
+
+      result.add(normalized);
     }
 
     return result;
@@ -266,7 +321,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
         return;
       }
 
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context)
+          .showSnackBar(
         const SnackBar(
           content: Text(
             'L’ajout de matériel nécessite une connexion au serveur.',
@@ -277,10 +333,12 @@ class _InventoryScreenState extends State<InventoryScreen> {
       return;
     }
 
-    final result = await Navigator.push(
+    final result =
+        await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => const MaterialFormScreen(),
+        builder: (_) =>
+            const MaterialFormScreen(),
       ),
     );
 
@@ -293,19 +351,28 @@ class _InventoryScreenState extends State<InventoryScreen> {
     }
   }
 
+  // ================================================================
+  // SELECT STATUT
+  // ================================================================
+
   void _selectStatut(
     String? statut,
   ) {
-    if (statut == 'emprunte') {
+    final normalized =
+        statut == null
+            ? null
+            : _normalizeStatut(statut);
+
+    if (normalized == 'emprunte') {
       return;
     }
 
-    if (_statut == statut) {
+    if (_statut == normalized) {
       return;
     }
 
     setState(() {
-      _statut = statut;
+      _statut = normalized;
       _f = _fetch();
     });
   }
@@ -317,7 +384,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
   void _search(
     String value,
   ) {
-    final query = value.trim();
+    final query =
+        value.trim();
 
     if (_q == query) {
       return;
@@ -339,7 +407,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
     await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => MaterialDetailScreen(
+        builder: (_) =>
+            MaterialDetailScreen(
           id: materialId,
         ),
       ),
@@ -367,8 +436,10 @@ class _InventoryScreenState extends State<InventoryScreen> {
         ),
         actions: [
           IconButton(
-            tooltip: 'Ajouter un matériel',
-            onPressed: _addMaterial,
+            tooltip:
+                'Ajouter un matériel',
+            onPressed:
+                _addMaterial,
             icon: const Icon(
               Icons.add_rounded,
             ),
@@ -383,39 +454,55 @@ class _InventoryScreenState extends State<InventoryScreen> {
             // ========================================================
 
             SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.all(8),
+              scrollDirection:
+                  Axis.horizontal,
+              padding:
+                  const EdgeInsets.all(8),
               child: Row(
                 children: [
                   Padding(
-                    padding: const EdgeInsets.only(
+                    padding:
+                        const EdgeInsets.only(
                       right: 6,
                     ),
                     child: ChoiceChip(
-                      label: const Text(
+                      label:
+                          const Text(
                         'Tous',
                       ),
-                      selected: _statut == null,
+                      selected:
+                          _statut == null,
                       onSelected: (_) {
-                        _selectStatut(null);
+                        _selectStatut(
+                          null,
+                        );
                       },
                     ),
                   ),
+
                   for (final entry
                       in statutLabels.entries.where(
                     (entry) =>
-                        entry.key != 'emprunte',
+                        entry.key !=
+                        'emprunte',
                   ))
                     Padding(
-                      padding: const EdgeInsets.only(
+                      padding:
+                          const EdgeInsets.only(
                         right: 6,
                       ),
                       child: ChoiceChip(
-                        label: Text(
+                        label:
+                            Text(
                           entry.value,
                         ),
                         selected:
-                            _statut == entry.key,
+                            _normalizeStatut(
+                                  _statut,
+                                ) ==
+                                _normalizeStatut(
+                                  entry.key,
+                                ),
                         onSelected: (_) {
                           _selectStatut(
                             entry.key,
@@ -432,7 +519,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
             // ========================================================
 
             Padding(
-              padding: const EdgeInsets.fromLTRB(
+              padding:
+                  const EdgeInsets.fromLTRB(
                 12,
                 0,
                 12,
@@ -443,15 +531,15 @@ class _InventoryScreenState extends State<InventoryScreen> {
                     TextInputAction.search,
                 decoration:
                     const InputDecoration(
-                  prefixIcon: Icon(
-                    Icons.search,
-                  ),
+                  prefixIcon:
+                      Icon(Icons.search),
                   hintText:
                       'Nom, marque, n° de série, code…',
                   border:
                       OutlineInputBorder(),
                 ),
-                onSubmitted: _search,
+                onSubmitted:
+                    _search,
               ),
             ),
 
@@ -462,10 +550,13 @@ class _InventoryScreenState extends State<InventoryScreen> {
             Expanded(
               child: Loader(
                 future: _f,
-                onRefresh: _reload,
+                onRefresh:
+                    _reload,
                 builder: (data) {
                   final items =
-                      _normalizeItems(data);
+                      _normalizeItems(
+                    data,
+                  );
 
                   if (items.isEmpty) {
                     return ListView(
@@ -505,7 +596,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                     : 'Aucun matériel',
                                 textAlign:
                                     TextAlign.center,
-                                style: TextStyle(
+                                style:
+                                    TextStyle(
                                   fontSize: 17,
                                   fontWeight:
                                       FontWeight.w600,
@@ -524,15 +616,19 @@ class _InventoryScreenState extends State<InventoryScreen> {
                     );
                   }
 
-                  return ListView.separated(
+                  return ListView
+                      .separated(
                     physics:
                         const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.only(
+                    padding:
+                        const EdgeInsets.only(
                       bottom: 30,
                     ),
-                    itemCount: items.length,
+                    itemCount:
+                        items.length,
                     separatorBuilder:
-                        (_, __) => const Divider(
+                        (_, __) =>
+                            const Divider(
                       height: 1,
                     ),
                     itemBuilder:
@@ -540,14 +636,17 @@ class _InventoryScreenState extends State<InventoryScreen> {
                       context,
                       index,
                     ) {
-                      final raw = items[index];
+                      final raw =
+                          items[index];
 
                       if (raw is! Map) {
-                        return const SizedBox.shrink();
+                        return const SizedBox
+                            .shrink();
                       }
 
                       final m =
-                          Map<String, dynamic>.from(
+                          Map<String,
+                              dynamic>.from(
                         raw,
                       );
 
@@ -555,7 +654,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
                       // ID
                       // ------------------------------------------------
 
-                      final materialId = _parseId(
+                      final materialId =
+                          _parseId(
                         m['id'] ??
                             m['server_id'],
                       );
@@ -565,10 +665,9 @@ class _InventoryScreenState extends State<InventoryScreen> {
                       // ------------------------------------------------
 
                       final statut =
-                          m['statut']
-                                  ?.toString()
-                                  .trim() ??
-                              '';
+                          _normalizeStatut(
+                        m['statut'],
+                      );
 
                       // ------------------------------------------------
                       // NOM
@@ -640,11 +739,13 @@ class _InventoryScreenState extends State<InventoryScreen> {
 
                       return ListTile(
                         contentPadding:
-                            const EdgeInsets.symmetric(
+                            const EdgeInsets
+                                .symmetric(
                           horizontal: 16,
                           vertical: 4,
                         ),
-                        leading: CircleAvatar(
+                        leading:
+                            CircleAvatar(
                           backgroundColor:
                               statutColor(
                             statut,
@@ -664,26 +765,32 @@ class _InventoryScreenState extends State<InventoryScreen> {
                           displayName,
                           maxLines: 1,
                           overflow:
-                              TextOverflow.ellipsis,
+                              TextOverflow
+                                  .ellipsis,
                           style:
                               const TextStyle(
                             fontWeight:
-                                FontWeight.w600,
+                                FontWeight
+                                    .w600,
                           ),
                         ),
-                        subtitle: details.isEmpty
-                            ? null
-                            : Text(
-                                details,
-                                maxLines: 2,
-                                overflow:
-                                    TextOverflow.ellipsis,
-                              ),
-                        trailing: StatutChip(
+                        subtitle:
+                            details.isEmpty
+                                ? null
+                                : Text(
+                                    details,
+                                    maxLines: 2,
+                                    overflow:
+                                        TextOverflow
+                                            .ellipsis,
+                                  ),
+                        trailing:
+                            StatutChip(
                           statut,
                         ),
                         onTap:
-                            materialId == null
+                            materialId ==
+                                    null
                                 ? null
                                 : () =>
                                     _openMaterialDetail(
@@ -713,7 +820,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
     }
 
     if (data is Map) {
-      final results = data['results'];
+      final results =
+          data['results'];
 
       if (results is List) {
         return results;
