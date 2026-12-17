@@ -83,6 +83,7 @@ class MaterielViewSet(viewsets.ModelViewSet):
     )
 
     serializer_class = MaterielSerializer
+
     permission_classes = [
         RolePermission,
     ]
@@ -131,6 +132,35 @@ class MaterielViewSet(viewsets.ModelViewSet):
     ]
 
     # ========================================================
+    # SERIALIZER
+    # ========================================================
+
+    def get_serializer_class(self):
+        """
+        Serializer utilisé selon l'action.
+
+        Lecture :
+            MaterielSerializer
+
+        Création / modification :
+            MaterielCreateSerializer
+
+        Cela permet notamment de modifier le statut
+        depuis le formulaire d'édition.
+        """
+
+        if self.action in {
+            "create",
+            "update",
+            "partial_update",
+            "modifier_equipement",
+            "ajouter_equipement",
+        }:
+            return MaterielCreateSerializer
+
+        return MaterielSerializer
+
+    # ========================================================
     # LIST
     # ========================================================
 
@@ -143,20 +173,6 @@ class MaterielViewSet(viewsets.ModelViewSet):
         """
         Synchronise automatiquement les projets et les
         matériels avant de retourner l'inventaire.
-
-        Exemple :
-
-            Projet :
-                16/10/2026 -> 17/10/2026
-
-            Aujourd'hui :
-                16/10/2026
-
-            Projet :
-                preparation -> en_cours
-
-            Matériel réservé :
-                dispo -> tournage
         """
 
         update_material_status()
@@ -174,9 +190,6 @@ class MaterielViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         """
         Retourne les matériels.
-
-        Par défaut :
-            tous les matériels sont accessibles.
 
         Avec :
             ?root=true
@@ -205,7 +218,6 @@ class MaterielViewSet(viewsets.ModelViewSet):
             )
             == "true"
         ):
-
             queryset = queryset.filter(
                 kit_parent__isnull=True
             )
@@ -227,12 +239,6 @@ class MaterielViewSet(viewsets.ModelViewSet):
 
         La création directe d'un équipement enfant
         est interdite.
-
-        Pour créer un enfant :
-            POST /avec-equipements/
-
-        ou :
-            POST /<parent_id>/ajouter-equipement/
         """
 
         # ----------------------------------------------------
@@ -339,10 +345,7 @@ class MaterielViewSet(viewsets.ModelViewSet):
         **kwargs,
     ):
         """
-        Modification d'un matériel parent.
-
-        Un équipement enfant ne peut pas être modifié
-        directement avec le CRUD général.
+        Modification complète d'un matériel parent.
         """
 
         instance = self.get_object()
@@ -365,22 +368,32 @@ class MaterielViewSet(viewsets.ModelViewSet):
             )
 
         # ----------------------------------------------------
-        # UPDATE DU PARENT
+        # UTILISER EXPLICITEMENT LE SERIALIZER DE MODIFICATION
         # ----------------------------------------------------
 
-        response = super().update(
-            request,
-            *args,
-            **kwargs,
+        serializer = MaterielCreateSerializer(
+            instance,
+            data=request.data,
+            context={
+                "request": request,
+            },
         )
+
+        serializer.is_valid(
+            raise_exception=True
+        )
+
+        with transaction.atomic():
+
+            instance = serializer.save()
 
         instance.refresh_from_db()
 
         # ----------------------------------------------------
-        # AUCUNE PROPAGATION DU STATUT
+        # REPONSE AVEC LE SERIALIZER DE LECTURE
         # ----------------------------------------------------
 
-        serializer = MaterielSerializer(
+        output = MaterielSerializer(
             instance,
             context={
                 "request": request,
@@ -388,8 +401,8 @@ class MaterielViewSet(viewsets.ModelViewSet):
         )
 
         return Response(
-            serializer.data,
-            status=response.status_code,
+            output.data,
+            status=status.HTTP_200_OK,
         )
 
     # ========================================================
@@ -405,8 +418,7 @@ class MaterielViewSet(viewsets.ModelViewSet):
         """
         PATCH d'un matériel parent.
 
-        Les équipements enfants utilisent leurs propres
-        endpoints de modification.
+        Le statut peut être modifié ici.
         """
 
         instance = self.get_object()
@@ -429,18 +441,33 @@ class MaterielViewSet(viewsets.ModelViewSet):
             )
 
         # ----------------------------------------------------
-        # PATCH DU PARENT
+        # SERIALIZER DE MODIFICATION
         # ----------------------------------------------------
 
-        response = super().partial_update(
-            request,
-            *args,
-            **kwargs,
+        serializer = MaterielCreateSerializer(
+            instance,
+            data=request.data,
+            partial=True,
+            context={
+                "request": request,
+            },
         )
+
+        serializer.is_valid(
+            raise_exception=True
+        )
+
+        with transaction.atomic():
+
+            instance = serializer.save()
 
         instance.refresh_from_db()
 
-        serializer = MaterielSerializer(
+        # ----------------------------------------------------
+        # REPONSE COMPLETE
+        # ----------------------------------------------------
+
+        output = MaterielSerializer(
             instance,
             context={
                 "request": request,
@@ -448,8 +475,8 @@ class MaterielViewSet(viewsets.ModelViewSet):
         )
 
         return Response(
-            serializer.data,
-            status=response.status_code,
+            output.data,
+            status=status.HTTP_200_OK,
         )
 
     # ========================================================
@@ -473,30 +500,6 @@ class MaterielViewSet(viewsets.ModelViewSet):
     ):
         """
         Modifie un équipement appartenant à un kit.
-
-        URL :
-
-            PATCH
-            /api/materials/<parent_id>/
-            modifier-equipement/<equipment_id>/
-
-        Exemple :
-
-            PATCH
-            /api/materials/15/
-            modifier-equipement/21/
-
-        Le matériel 15 est le parent.
-        Le matériel 21 est son équipement.
-
-        Cette route permet :
-            - nom
-            - catégorie
-            - marque
-            - modèle
-            - numéro de série
-            - état
-            - photo
         """
 
         # ----------------------------------------------------
@@ -528,10 +531,6 @@ class MaterielViewSet(viewsets.ModelViewSet):
 
         # ----------------------------------------------------
         # RECUPERER L'ENFANT
-        #
-        # IMPORTANT :
-        # on vérifie que l'enfant appartient
-        # réellement à CE parent.
         # ----------------------------------------------------
 
         equipment = get_object_or_404(
@@ -550,7 +549,7 @@ class MaterielViewSet(viewsets.ModelViewSet):
         data = request.data.copy()
 
         # ----------------------------------------------------
-        # EMPECHER LE CHANGEMENT DE PARENT
+        # FORCER LE PARENT
         # ----------------------------------------------------
 
         data["kit_parent"] = str(
@@ -558,14 +557,7 @@ class MaterielViewSet(viewsets.ModelViewSet):
         )
 
         # ----------------------------------------------------
-        # SUPPRESSION EXPLICITE DE LA PHOTO
-        #
-        # Frontend :
-        #
-        #     remove_photo=true
-        #
-        # Si true :
-        #     suppression du fichier photo.
+        # SUPPRESSION PHOTO
         # ----------------------------------------------------
 
         remove_photo = (
@@ -583,15 +575,10 @@ class MaterielViewSet(viewsets.ModelViewSet):
             }
         )
 
-        # Ne pas envoyer remove_photo au serializer.
         data.pop(
             "remove_photo",
             None,
         )
-
-        # ----------------------------------------------------
-        # SI SUPPRESSION PHOTO
-        # ----------------------------------------------------
 
         if remove_photo:
 
@@ -625,14 +612,10 @@ class MaterielViewSet(viewsets.ModelViewSet):
             raise_exception=True
         )
 
-        # ----------------------------------------------------
-        # SAUVEGARDE
-        # ----------------------------------------------------
-
         equipment = serializer.save()
 
         # ----------------------------------------------------
-        # REPONSE COMPLETE
+        # REPONSE
         # ----------------------------------------------------
 
         output = MaterielSerializer(
@@ -662,25 +645,6 @@ class MaterielViewSet(viewsets.ModelViewSet):
         request,
         pk=None,
     ):
-        """
-        Ajoute un nouvel équipement à un kit existant.
-
-        URL :
-
-            POST
-            /api/materials/<parent_id>/
-            ajouter-equipement/
-
-        Exemple :
-
-            POST
-            /api/materials/15/
-            ajouter-equipement/
-
-        Le champ kit_parent envoyé par le frontend
-        est automatiquement remplacé par le parent
-        sélectionné dans l'URL.
-        """
 
         # ----------------------------------------------------
         # RECUPERER LE PARENT
@@ -806,10 +770,6 @@ class MaterielViewSet(viewsets.ModelViewSet):
 
         # ----------------------------------------------------
         # RECUPERER L'ENFANT
-        #
-        # IMPORTANT :
-        # kit_parent=parent garantit que l'on ne peut
-        # pas supprimer un enfant d'un autre kit.
         # ----------------------------------------------------
 
         equipment = get_object_or_404(
@@ -924,7 +884,12 @@ class MaterielViewSet(viewsets.ModelViewSet):
         )
 
         return Response(
-            self.get_serializer(obj).data
+            MaterielSerializer(
+                obj,
+                context={
+                    "request": request,
+                },
+            ).data
         )
 
     # ========================================================

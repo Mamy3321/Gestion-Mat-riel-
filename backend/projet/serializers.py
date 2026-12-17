@@ -13,7 +13,10 @@ class ProjetSerializer(serializers.ModelSerializer):
     nb_materiels = serializers.IntegerField(source="reservations.count", read_only=True,
     )
 
-    class Meta: model = Projet, fields = "__all__", read_only_fields = [ "responsable"]
+    class Meta:
+        model = Projet
+        fields = "__all__"
+        read_only_fields = ["responsable"]
 
     def validate(self, data):
         instance = self.instance

@@ -22,7 +22,7 @@ class Materiel(models.Model):
         HS = "hs", "HS"
 
     class Statut(models.TextChoices):
-        DISPO = "dispo", "Disponible"
+        DISPO = "disponible", "Disponible"
         TOURNAGE = "tournage", "En tournage"
         EMPRUNTE = "emprunte", "Emprunté"
         MAINTENANCE = "maintenance", "En maintenance"
